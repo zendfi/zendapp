@@ -150,7 +150,14 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
           style: TextStyle(color: zt.textSecondary, fontSize: 15),
         ),
         const SizedBox(height: 32),
-        PrimaryButton(label: 'Set up palm pay', onPressed: () => _open(PalmPayEnrollScreen(svc: _svc!))),
+        if (kZiroCanScan)
+          PrimaryButton(label: 'Set up palm pay', onPressed: () => _open(PalmPayEnrollScreen(svc: _svc!)))
+        else
+          Text(
+            'Set up palm pay in the Zend app on your phone. It needs your phone camera to read your palms. '
+            'Once it is on, you can change your limits, PIN and payments here too.',
+            style: TextStyle(color: zt.textPrimary, fontSize: 15),
+          ),
       ]);
     } else {
       body = RefreshIndicator(
