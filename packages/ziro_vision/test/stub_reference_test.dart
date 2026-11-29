@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ziro_vision/src/stub_reference.dart';
+import 'package:ziro_vision/src/stub_rng_vm.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
 // The same values are listed in README.md ("Cross-platform check"); the Kotlin

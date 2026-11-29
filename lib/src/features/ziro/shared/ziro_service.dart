@@ -21,10 +21,10 @@ import 'ziro_hpke.dart';
 import 'ziro_messages.dart';
 import 'ziro_models.dart';
 
-/// Palm scanning (the till and palm sign-up) needs the phone app: the camera
-/// pipeline, the hardware device key and Play Integrity / App Attest only
-/// exist there. On the web, Ziro shows settings, payments and refunds only.
-const bool kZiroCanScan = !kIsWeb;
+/// A browser till (app.usezend.app). It can't prove its camera is genuine the
+/// way the phone app can (Play Integrity, App Attest, hardware key), so the
+/// enclave asks for the customer's Ziro PIN on every payment it takes.
+const bool kZiroWebTill = kIsWeb;
 
 const _kAlias = 'ziro_device';
 const _kDeviceId = 'ziro.device_id';
@@ -82,7 +82,6 @@ class ZiroService {
   // ===================== merchant device =====================
 
   Future<ZiroDeviceRecord?> savedDevice() async {
-    if (!kZiroCanScan) return null;
     final id = await _storage.read(key: _kDeviceId);
     final cred = await _storage.read(key: _kCredential);
     final exp = int.tryParse(await _storage.read(key: _kCredentialExpiry) ?? '');

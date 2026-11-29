@@ -48,3 +48,6 @@ redesign.md
 
 # Pay-to-read bundle sources (built output is committed in web/ and assets/seal/)
 /seal/node_modules/
+
+# Ziro: third-party runtime and model, fetched by tool/fetch_ziro_assets.sh (pinned by SHA-256).
+/web/ziro/vendor/

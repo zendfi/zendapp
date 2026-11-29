@@ -78,6 +78,7 @@ class ZiroVisionPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
             }
             "flashShown" -> { session?.flashShown(call.argument<Int>("index") ?: -1); result.success(null) }
             "stopCapture" -> { session?.stop(); result.success(null) }
+            "deviceModel" -> result.success("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
             "deviceKeyCreate" -> scope.launch {
                 try {
                     val alias = call.argument<String>("alias") ?: "ziro_device"

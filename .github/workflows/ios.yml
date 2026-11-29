@@ -1,0 +1,94 @@
+name: iOS build
+# Compiles the iOS app (including the ziro_vision Swift plugin and MediaPipe pods) on a macOS
+# runner, without signing. This is the compile check the Linux build machine can't do.
+#
+# TestFlight upload is the second job and runs only by hand, once these secrets exist:
+#   IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD   (Apple Distribution certificate)
+#   IOS_PROVISION_PROFILE_BASE64                        (App Store profile with App Attest)
+#   IOS_TEAM_ID, IOS_PROVISION_PROFILE_NAME
+#   APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_P8_BASE64
+on:
+  pull_request:
+    paths: ["ios/**", "packages/ziro_vision/**", "lib/src/features/ziro/**", "pubspec.*"]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Sign and upload to TestFlight"
+        type: boolean
+        default: false
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Compile (no signing)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.3"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Fetch Ziro hand model
+        run: tool/fetch_ziro_assets.sh native
+      # flutter build ios generates the Podfile and runs pod install itself.
+      - name: Build (no codesign)
+        run: flutter build ios --release --no-codesign
+
+  testflight:
+    name: Sign and upload to TestFlight
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.3"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: tool/fetch_ziro_assets.sh native
+      - name: Install signing certificate and profile
+        env:
+          P12: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+        run: |
+          KC=$RUNNER_TEMP/build.keychain-db
+          security create-keychain -p "" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "" "$KC"
+          echo "$P12" | base64 --decode > $RUNNER_TEMP/cert.p12
+          security import $RUNNER_TEMP/cert.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security list-keychain -d user -s "$KC"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$PROFILE" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/zend.mobileprovision
+      - name: Build IPA
+        env:
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          PROFILE_NAME: ${{ secrets.IOS_PROVISION_PROFILE_NAME }}
+        run: |
+          cat > $RUNNER_TEMP/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>com.zendfi.app.zendapp</key><string>$PROFILE_NAME</string></dict>
+          </dict></plist>
+          EOF
+          flutter build ipa --release --build-number=${{ github.run_number }} --export-options-plist=$RUNNER_TEMP/ExportOptions.plist
+      - name: Upload to TestFlight
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$KEY_P8" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          xcrun altool --upload-app -f build/ios/ipa/*.ipa -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"

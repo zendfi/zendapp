@@ -83,8 +83,6 @@ class _ZiroHomeState extends State<ZiroHome> {
       body = const ZendErrorState(title: "Ziro isn't available yet", subtitle: 'Check back soon.');
     } else if (_merchant == null || !_merchant!.active) {
       body = _Onboarding(svc: _svc!, config: _config!, merchant: _merchant, onDone: _load);
-    } else if (!kZiroCanScan) {
-      body = _WebMerchant(merchant: _merchant!, onActivity: _openActivity);
     } else if (_device == null) {
       body = _PhoneSetup(svc: _svc!, onDone: _load);
     } else {
@@ -112,33 +110,6 @@ class _ZiroHomeState extends State<ZiroHome> {
   void _openActivity() => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc!, merchant: _merchant!)),
       );
-}
-
-/// What an active merchant sees on app.usezend.app: payments and refunds work
-/// here, taking palm payments needs the phone app.
-class _WebMerchant extends StatelessWidget {
-  const _WebMerchant({required this.merchant, required this.onActivity});
-  final ZiroMerchant merchant;
-  final VoidCallback onActivity;
-
-  @override
-  Widget build(BuildContext context) {
-    final zt = ZendTheme.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(merchant.businessName, style: TextStyle(color: zt.textPrimary, fontSize: 28, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(
-          'To take palm payments, open Ziro in the Zend app on the phone at your till. '
-          'Here you can see your payments, give refunds and manage your phones.',
-          style: TextStyle(color: zt.textSecondary, fontSize: 15),
-        ),
-        const SizedBox(height: 32),
-        PrimaryButton(label: 'See payments', onPressed: onActivity),
-      ],
-    );
-  }
 }
 
 class _Onboarding extends StatefulWidget {
@@ -288,10 +259,14 @@ class _PhoneSetupState extends State<_PhoneSetup> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Set up this phone', style: TextStyle(color: zt.textPrimary, fontSize: 28, fontWeight: FontWeight.w700)),
+          Text(kZiroWebTill ? 'Set up this browser' : 'Set up this phone',
+              style: TextStyle(color: zt.textPrimary, fontSize: 28, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(
-            'This phone will take palm payments for your business. You can remove it any time.',
+            kZiroWebTill
+                ? 'This browser will take palm payments for your business. Customers enter their Ziro PIN '
+                    'for every payment taken here. For faster payments with no PIN on small amounts, use the Zend phone app.'
+                : 'This phone will take palm payments for your business. You can remove it any time.',
             style: TextStyle(color: zt.textSecondary, fontSize: 15),
           ),
           if (_error != null) ...[
@@ -299,7 +274,7 @@ class _PhoneSetupState extends State<_PhoneSetup> {
             Text(_error!, style: TextStyle(color: zt.destructive)),
           ],
           const Spacer(),
-          PrimaryButton(label: 'Set up this phone', isLoading: _busy, onPressed: _busy ? null : _setup),
+          PrimaryButton(label: kZiroWebTill ? 'Set up this browser' : 'Set up this phone', isLoading: _busy, onPressed: _busy ? null : _setup),
         ],
       ),
     );

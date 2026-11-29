@@ -2,7 +2,8 @@ name: ziro_vision
 description: >-
   Ziro palm-scan capture for Zend: camera, hand landmarks, quality gate, palm
   crop, on-device templates, flash capture for liveness, hardware device key and
-  per-charge integrity. Raw camera frames never leave native code.
+  per-charge integrity. On phones, raw camera frames never leave native code; on the
+  web they are analysed in the page and never leave the browser.
 version: 0.1.0
 publish_to: none
 
@@ -13,6 +14,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Web backend only (lib/src/web_backend.dart): the camera <video> and JS interop.
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -27,6 +30,8 @@ flutter:
         pluginClass: ZiroVisionPlugin
       ios:
         pluginClass: ZiroVisionPlugin
+      # The web side is plain Dart (lib/src/web_backend.dart, chosen by a conditional import)
+      # plus zendapp/web/ziro/ziro_vision_web.mjs; there is no registered web plugin class.
   # Model files are dropped into this folder (see README "Model assets").
   # The folder ships with only MODELS.md so the declaration never fails.
   assets:

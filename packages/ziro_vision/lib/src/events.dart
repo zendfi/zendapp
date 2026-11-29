@@ -141,6 +141,28 @@ class FlashPayload {
       );
 }
 
+/// The raw crops behind a capture, returned only when `startCapture` was
+/// called with `samples: true` (the consented palm study). Each crop is
+/// base64 of 224×224 grayscale bytes, row-major, before CLAHE.
+class CaptureSamples {
+  const CaptureSamples({required this.palms, required this.face});
+
+  /// Up to 8 crops per hand, sharpest first.
+  final Map<Hand, List<String>> palms;
+  final List<String> face;
+
+  static CaptureSamples fromMap(Map<Object?, Object?> m) {
+    final palms = <Hand, List<String>>{};
+    for (final p in _list(m['palms'])) {
+      final pm = _map(p);
+      final hand = Hand.tryParse(pm['hand']);
+      if (hand == null) continue;
+      palms[hand] = [for (final c in _list(pm['crops'])) c as String];
+    }
+    return CaptureSamples(palms: palms, face: [for (final f in _list(m['face'])) f as String]);
+  }
+}
+
 /// Events on `zend/ziro_vision/events`, discriminated by `type`.
 sealed class ZiroVisionEvent {
   const ZiroVisionEvent();
@@ -197,7 +219,11 @@ class CapturedEvent extends ZiroVisionEvent {
     required this.geometry,
     required this.face,
     required this.flash,
+    this.samples,
   });
+
+  /// Study captures only. Never part of a scan or enroll payload.
+  final CaptureSamples? samples;
 
   final String modelVersion;
   final List<PalmTemplate> palms;
@@ -222,12 +248,14 @@ class CapturedEvent extends ZiroVisionEvent {
       palms.add(PalmTemplate(hand: hand, embedding: pm['embedding'] as String));
     }
     final flash = m['flash'];
+    final samples = m['samples'];
     return CapturedEvent(
       modelVersion: m['model_version'] as String,
       palms: palms,
       geometry: m['geometry'] as String,
       face: m['face'] as String?,
       flash: flash is Map ? FlashPayload.fromMap(flash.cast()) : null,
+      samples: samples is Map ? CaptureSamples.fromMap(samples.cast()) : null,
     );
   }
 

@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Widget;
 
 import 'events.dart';
+import 'web_backend_stub.dart' if (dart.library.js_interop) 'web_backend.dart';
 
 /// Result of [ZiroVision.prepare].
 class PrepareResult {
@@ -20,7 +23,10 @@ class PrepareResult {
 /// Result of [ZiroVision.deviceKeyCreate]. Exactly one of [android] / [ios]
 /// is set, matching the platform.
 class DeviceKeyResult {
-  const DeviceKeyResult({required this.publicKey, this.android, this.ios});
+  const DeviceKeyResult({required this.publicKey, this.android, this.ios, this.web = false});
+
+  /// A browser key (app.usezend.app): no attestation, and every payment needs the PIN.
+  final bool web;
 
   /// SEC1 uncompressed P-256 public key (65 bytes), base64.
   final String publicKey;
@@ -34,7 +40,7 @@ class DeviceKeyResult {
   /// `{"device_pk", "platform", "android"?, "ios"?}` for `POST /devices`.
   Map<String, Object?> toRegisterJson() => {
         'device_pk': publicKey,
-        'platform': android != null ? 'android' : 'ios',
+        'platform': web ? 'web' : (android != null ? 'android' : 'ios'),
         if (android != null) 'android': android,
         if (ios != null) 'ios': ios,
       };
@@ -54,6 +60,8 @@ class IntegrityResult {
   /// The `integrity` object of the /v1/scan payload (contracts.md §2.2).
   Map<String, Object?> toScanJson() => token != null
       ? {'platform': 'android', 'token': token}
+      : assertion == null
+      ? {'platform': 'web'}
       : {
           'platform': 'ios',
           'assertion': assertion,
@@ -104,10 +112,16 @@ class ZiroVision {
   final EventChannel _events;
   Stream<ZiroVisionEvent>? _stream;
 
+  /// Browser implementation; only used when [kIsWeb].
+  static final ZiroWebBackend? _webBackend = kIsWeb ? ZiroWebBackend() : null;
+  ZiroWebBackend get _web => _webBackend!;
+
+  /// The web backend's preview widget (an HTML <video>); used by [ZiroPreview].
+  Widget webPreview() => _web.preview();
+
   /// Typed events. Unknown event types are dropped. Platform stream errors
   /// are delivered as [ErrorEvent] with [ErrorCode.unknown] or the code given.
-  Stream<ZiroVisionEvent> get events => _stream ??= _events
-      .receiveBroadcastStream()
+  Stream<ZiroVisionEvent> get events => _stream ??= (kIsWeb ? _web.events : _events.receiveBroadcastStream())
       .transform(StreamTransformer<dynamic, ZiroVisionEvent>.fromHandlers(
         handleData: (raw, sink) {
           final e = ZiroVisionEvent.fromMap(raw);
@@ -123,7 +137,7 @@ class ZiroVision {
   /// Loads and warms models. Throws [PlatformException] with code
   /// `model_failed` when a required model is missing or invalid.
   Future<PrepareResult> prepare() async {
-    final r = await _method.invokeMapMethod<String, Object?>('prepare');
+    final r = kIsWeb ? await _web.prepare() : await _method.invokeMapMethod<String, Object?>('prepare');
     return PrepareResult(
       modelVersion: r?['model_version'] as String? ?? 'palm-0',
       faceModelVersion: r?['face_model_version'] as String?,
@@ -140,27 +154,39 @@ class ZiroVision {
     List<String> colours = const [],
     int colourMs = 120,
     Duration? timeout,
+    bool samples = false,
   }) {
     for (final c in colours) {
       if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(c)) {
         throw ArgumentError.value(c, 'colours', 'must be #RRGGBB');
       }
     }
-    return _method.invokeMethod<void>('startCapture', {
+    final args = <String, Object?>{
       'mode': mode.name,
       'hands': [for (final h in hands) h.name],
       'face': face,
       'colours': colours,
       'colour_ms': colourMs,
       if (timeout != null) 'timeout_ms': timeout.inMilliseconds,
-    });
+      // Only the consented palm study asks for the raw crops ([CapturedEvent.samples]).
+      if (samples) 'samples': true,
+    };
+    if (kIsWeb) return _web.startCapture(args);
+    return _method.invokeMethod<void>('startCapture', args);
   }
 
   /// Call right after painting colour [index] (`-1` = neutral white).
-  Future<void> flashShown(int index) =>
-      _method.invokeMethod<void>('flashShown', {'index': index});
+  Future<void> flashShown(int index) async {
+    if (kIsWeb) return _web.flashShown(index);
+    await _method.invokeMethod<void>('flashShown', {'index': index});
+  }
 
-  Future<void> stopCapture() => _method.invokeMethod<void>('stopCapture');
+  Future<void> stopCapture() => kIsWeb ? _web.stopCapture() : _method.invokeMethod<void>('stopCapture');
+
+  /// Maker and model, e.g. "TECNO KJ5" or "Apple iPhone14,7". Used by the
+  /// palm study to record which phone took a session.
+  Future<String> deviceModel() async =>
+      kIsWeb ? await _web.deviceModel() : await _method.invokeMethod<String>('deviceModel') ?? 'unknown';
 
   /// Creates (or replaces) the hardware P-256 device key under [alias].
   /// [challenge] (the 32-byte registration challenge from core) goes into the
@@ -170,6 +196,10 @@ class ZiroVision {
     required String alias,
     required Uint8List challenge,
   }) async {
+    if (kIsWeb) {
+      // No attestation on the web; the registration challenge is still checked by the enclave.
+      return DeviceKeyResult(publicKey: base64.encode(await _web.deviceKeyCreate(alias)), web: true);
+    }
     final r = await _method.invokeMapMethod<String, Object?>('deviceKeyCreate', {
       'alias': alias,
       'challenge': base64.encode(challenge),
@@ -191,6 +221,7 @@ class ZiroVision {
     required String alias,
     required Uint8List data,
   }) async {
+    if (kIsWeb) return _web.deviceKeySign(alias, data);
     final r = await _method.invokeMapMethod<String, Object?>('deviceKeySign', {
       'alias': alias,
       'data': base64.encode(data),
@@ -204,6 +235,8 @@ class ZiroVision {
 
   /// Per-charge integrity over [requestHash] = sha256(challenge_id ‖ nonce).
   Future<IntegrityResult> integrityToken({required Uint8List requestHash}) async {
+    // A browser has no integrity service; the enclave asks for the PIN instead.
+    if (kIsWeb) return const IntegrityResult();
     final r = await _method.invokeMapMethod<String, Object?>('integrityToken', {
       'request_hash': base64.encode(requestHash),
     });
@@ -216,7 +249,7 @@ class ZiroVision {
 
   /// Opens the camera (if needed) and returns the preview texture.
   Future<PreviewInfo> openPreview() async {
-    final r = await _method.invokeMapMethod<String, Object?>('openPreview');
+    final r = kIsWeb ? await _web.openPreview() : await _method.invokeMapMethod<String, Object?>('openPreview');
     if (r == null) {
       throw PlatformException(code: 'camera_failed', message: 'no preview');
     }
@@ -230,5 +263,5 @@ class ZiroVision {
   }
 
   /// Releases the preview texture. The camera stays on while a capture runs.
-  Future<void> closePreview() => _method.invokeMethod<void>('closePreview');
+  Future<void> closePreview() => kIsWeb ? _web.closePreview() : _method.invokeMethod<void>('closePreview');
 }

@@ -1,0 +1,172 @@
+/// The web side of `ziro_vision` (app.usezend.app). Camera, hand landmarks and the browser
+/// device key come from `web/ziro/ziro_vision_web.mjs`; the palm math runs in
+/// [CaptureEngine]. Web tills can't prove their camera is genuine, so the enclave asks for
+/// the PIN on every payment they take.
+library;
+
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:ui_web' as ui_web;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
+
+import 'capture_engine.dart';
+
+const _module = 'ziro/ziro_vision_web.mjs';
+const _viewType = 'zend-ziro-preview';
+
+extension type _Shim(JSObject _) implements JSObject {
+  external JSPromise<JSBoolean> prepare();
+  external web.HTMLVideoElement videoElement();
+  external JSPromise<_Size> openCamera();
+  external void closeCamera();
+  external JSNumber nowUs();
+  external _Grab? grab();
+  external JSPromise<JSUint8Array> deviceKeyCreate(JSString alias);
+  external JSPromise<JSUint8Array> deviceKeySign(JSString alias, JSUint8Array data);
+  external JSString deviceModel();
+}
+
+extension type _Size(JSObject _) implements JSObject {
+  external JSNumber get width;
+  external JSNumber get height;
+}
+
+extension type _Grab(JSObject _) implements JSObject {
+  external JSUint8ClampedArray get rgba;
+  external JSNumber get w;
+  external JSNumber get h;
+  external JSNumber get tUs;
+  external JSFloat32Array? get landmarks;
+  external JSString get handed;
+}
+
+class ZiroWebBackend {
+  ZiroWebBackend() {
+    _engine = CaptureEngine(emit: _events.add, nowMs: () => DateTime.now().millisecondsSinceEpoch);
+  }
+
+  final _events = StreamController<Map<String, Object?>>.broadcast();
+  late final CaptureEngine _engine;
+  _Shim? _shim;
+  Timer? _loop;
+  bool _busy = false;
+  static bool _viewRegistered = false;
+
+  Stream<Map<String, Object?>> get events => _events.stream;
+
+  Future<_Shim> _load() async {
+    final s = _shim;
+    if (s != null) return s;
+    final base = Uri.base.resolve(_module).toString();
+    final m = await importModule(base.toJS).toDart;
+    return _shim = _Shim(m);
+  }
+
+  PlatformException _err(Object e, String fallback) {
+    final msg = '$e';
+    final code = msg.contains('camera_denied') ? 'camera_denied' : (msg.contains('camera_failed') ? 'camera_failed' : fallback);
+    return PlatformException(code: code, message: msg);
+  }
+
+  Future<Map<String, Object?>> prepare() async {
+    try {
+      final s = await _load();
+      await s.prepare().toDart;
+      _engine.prepare();
+      return {'model_version': CaptureEngine.palmVersion, 'face_model_version': null};
+    } catch (e) {
+      throw _err(e, 'model_failed');
+    }
+  }
+
+  Future<Map<String, Object?>> openPreview() async {
+    try {
+      final s = await _load();
+      final size = await s.openCamera().toDart;
+      if (!_viewRegistered) {
+        ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) => s.videoElement());
+        _viewRegistered = true;
+      }
+      return {'texture_id': -1, 'width': size.width.toDartInt, 'height': size.height.toDartInt, 'quarter_turns': 0, 'mirror': false};
+    } catch (e) {
+      throw _err(e, 'camera_failed');
+    }
+  }
+
+  Future<void> closePreview() async {
+    if (_engine.active) return; // a running capture keeps the camera on
+    _shim?.closeCamera();
+  }
+
+  Future<void> startCapture(Map<String, Object?> args) async {
+    final s = await _load();
+    await s.prepare().toDart;
+    await s.openCamera().toDart;
+    _engine.start(args);
+    _loop?.cancel();
+    // About 15 analysed frames a second; frames that arrive while one is in flight are skipped.
+    _loop = Timer.periodic(const Duration(milliseconds: 66), (_) => _tick());
+  }
+
+  void _tick() {
+    if (!_engine.active) {
+      _loop?.cancel();
+      _loop = null;
+      return;
+    }
+    if (_busy) return;
+    _busy = true;
+    try {
+      final g = _shim?.grab();
+      if (g == null) return;
+      final rgba = g.rgba.toDart;
+      _engine.onFrame(EngineFrame(
+        rgba: Uint8List.view(rgba.buffer, rgba.offsetInBytes, rgba.lengthInBytes),
+        width: g.w.toDartInt,
+        height: g.h.toDartInt,
+        tUs: g.tUs.toDartInt,
+        landmarks: g.landmarks?.toDart,
+        handed: g.handed.toDart,
+      ));
+    } catch (_) {
+      _engine.stop();
+      _events.add({'type': 'error', 'code': 'model_failed'});
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void flashShown(int index) {
+    final t = _shim?.nowUs().toDartInt ?? 0;
+    _engine.flashShown(index, t);
+  }
+
+  Future<void> stopCapture() async {
+    _engine.stop();
+    _loop?.cancel();
+    _loop = null;
+  }
+
+  Future<Uint8List> deviceKeyCreate(String alias) async {
+    try {
+      return (await (await _load()).deviceKeyCreate(alias.toJS).toDart).toDart;
+    } catch (e) {
+      throw PlatformException(code: 'key_failed', message: '$e');
+    }
+  }
+
+  Future<Uint8List> deviceKeySign(String alias, Uint8List data) async {
+    try {
+      return (await (await _load()).deviceKeySign(alias.toJS, data.toJS).toDart).toDart;
+    } catch (e) {
+      throw PlatformException(code: 'key_failed', message: '$e');
+    }
+  }
+
+  Future<String> deviceModel() async => (await _load()).deviceModel().toDart;
+
+  Widget preview() => const HtmlElementView(viewType: _viewType);
+}

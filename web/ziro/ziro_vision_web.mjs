@@ -1,0 +1,198 @@
+// Ziro palm capture for the web (app.usezend.app): camera, MediaPipe hand landmarks and a
+// browser device key. The palm math (quality gate, crop, CLAHE, template) runs in Dart
+// (packages/ziro_vision/lib/src/capture_engine.dart) so it is the same code as the reference
+// the phones follow. Everything here is same-origin: the CSP only allows 'self'.
+//
+// Web tills can't prove their camera is genuine, so the enclave asks for the customer's PIN
+// on every payment they take.
+
+import { FilesetResolver, HandLandmarker } from './vendor/vision_bundle.mjs';
+
+const BASE = new URL('.', import.meta.url).href;
+const MAX_SIDE = 640;
+
+let landmarker = null;
+let video = null;
+let stream = null;
+let canvas = null;
+let ctx = null;
+let lastTs = 0;
+
+export async function prepare() {
+  if (landmarker) return true;
+  const fileset = await FilesetResolver.forVisionTasks(BASE + 'vendor/wasm');
+  const make = (delegate) =>
+    HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: BASE + 'vendor/hand_landmarker.task', delegate },
+      runningMode: 'VIDEO',
+      numHands: 1,
+    });
+  try {
+    landmarker = await make('GPU');
+  } catch (_) {
+    landmarker = await make('CPU');
+  }
+  return true;
+}
+
+/** The <video> element shown by the preview. Created once and reused. */
+export function videoElement() {
+  if (!video) {
+    video = document.createElement('video');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('autoplay', '');
+    video.muted = true;
+    // Selfie view, like the phone preview.
+    video.style.cssText = 'width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#000';
+  }
+  return video;
+}
+
+/** Opens the front camera. Resolves to {width, height} or rejects with 'camera_denied' / 'camera_failed'. */
+export async function openCamera() {
+  const v = videoElement();
+  if (!stream) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('camera_failed');
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      });
+    } catch (e) {
+      const name = e && e.name;
+      throw new Error(name === 'NotAllowedError' || name === 'SecurityError' ? 'camera_denied' : 'camera_failed');
+    }
+    v.srcObject = stream;
+  }
+  await v.play().catch(() => {});
+  if (!v.videoWidth) {
+    await new Promise((res) => v.addEventListener('loadedmetadata', res, { once: true }));
+  }
+  return { width: v.videoWidth, height: v.videoHeight };
+}
+
+export function closeCamera() {
+  if (stream) {
+    for (const t of stream.getTracks()) t.stop();
+    stream = null;
+  }
+  if (video) video.srcObject = null;
+}
+
+export function nowUs() {
+  return Math.round(performance.now() * 1000);
+}
+
+/**
+ * One analysis frame: the camera image mirrored (selfie view, as the phones use) and scaled so
+ * its longer side is at most 640, plus the hand found in it. Returns null when no frame is ready.
+ * {rgba: Uint8ClampedArray, w, h, tUs, landmarks: Float32Array(63) | null, handed: string}
+ */
+export function grab() {
+  if (!video || video.readyState < 2 || !video.videoWidth || !landmarker) return null;
+  const s = Math.min(1, MAX_SIDE / Math.max(video.videoWidth, video.videoHeight));
+  const w = Math.round(video.videoWidth * s);
+  const h = Math.round(video.videoHeight * s);
+  if (!canvas || canvas.width !== w || canvas.height !== h) {
+    canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+  }
+  ctx.setTransform(-1, 0, 0, 1, w, 0);
+  ctx.drawImage(video, 0, 0, w, h);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const tUs = nowUs();
+  const img = ctx.getImageData(0, 0, w, h);
+  let ts = Math.floor(tUs / 1000);
+  if (ts <= lastTs) ts = lastTs + 1;
+  lastTs = ts;
+  const r = landmarker.detectForVideo(canvas, ts);
+  let landmarks = null;
+  let handed = '';
+  const hand = r && r.landmarks && r.landmarks[0];
+  if (hand && hand.length === 21) {
+    landmarks = new Float32Array(63);
+    for (let i = 0; i < 21; i++) {
+      landmarks[i * 3] = hand[i].x;
+      landmarks[i * 3 + 1] = hand[i].y;
+      landmarks[i * 3 + 2] = hand[i].z;
+    }
+    const cat = (r.handedness && r.handedness[0] && r.handedness[0][0]) || null;
+    handed = cat && cat.categoryName ? cat.categoryName.toLowerCase() : '';
+  }
+  return { rgba: img.data, w, h, tUs, landmarks, handed };
+}
+
+// ===== Device key =====
+// A non-extractable P-256 key in IndexedDB. It shows later requests come from the same
+// browser; it can't show the camera is real (that's why web tills always ask for the PIN).
+
+const DB = 'zend-ziro';
+const STORE = 'keys';
+
+function db() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+async function put(alias, value) {
+  const d = await db();
+  await new Promise((res, rej) => {
+    const t = d.transaction(STORE, 'readwrite');
+    t.objectStore(STORE).put(value, alias);
+    t.oncomplete = res;
+    t.onerror = () => rej(t.error);
+  });
+  d.close();
+}
+
+async function get(alias) {
+  const d = await db();
+  const v = await new Promise((res, rej) => {
+    const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(alias);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  d.close();
+  return v;
+}
+
+/** Creates (or replaces) the key. Resolves to the SEC1 uncompressed public key (65 bytes). */
+export async function deviceKeyCreate(alias) {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+  await put(alias, { privateKey: pair.privateKey, publicKey: pub });
+  return pub;
+}
+
+/** ECDSA P-256 over SHA-256(data), ASN.1 DER (what the enclave verifies). */
+export async function deviceKeySign(alias, data) {
+  const k = await get(alias);
+  if (!k) throw new Error('key_failed');
+  const raw = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k.privateKey, data));
+  return p1363ToDer(raw);
+}
+
+function derInt(b) {
+  let i = 0;
+  while (i < b.length - 1 && b[i] === 0) i++;
+  let v = b.slice(i);
+  if (v[0] & 0x80) v = Uint8Array.of(0, ...v);
+  return Uint8Array.of(0x02, v.length, ...v);
+}
+
+export function p1363ToDer(sig) {
+  const r = derInt(sig.slice(0, 32));
+  const s = derInt(sig.slice(32, 64));
+  return Uint8Array.of(0x30, r.length + s.length, ...r, ...s);
+}
+
+export function deviceModel() {
+  const ua = navigator.userAgent || '';
+  const m = ua.match(/\(([^)]+)\)/);
+  const browser = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  return ('Web ' + browser + ' ' + (m ? m[1].split(';').slice(0, 2).join(' ') : '')).trim().slice(0, 64);
+}

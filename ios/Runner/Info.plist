@@ -69,7 +69,7 @@
 		<key>NSFaceIDUsageDescription</key>
 		<string>Zend! uses Face ID to unlock your wallet securely without typing your PIN</string>
 		<key>NSCameraUsageDescription</key>
-		<string>Zend! uses your camera to scan QR codes for payments</string>
+		<string>Zend! uses your camera to scan QR codes for payments and, if you use palm pay, to read your palm.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
 		<string>Zend! saves QR codes to your photo library</string>
 		<key>NSMicrophoneUsageDescription</key>

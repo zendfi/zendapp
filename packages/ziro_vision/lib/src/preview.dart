@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -67,6 +68,8 @@ class _ZiroPreviewState extends State<ZiroPreview> {
   Widget build(BuildContext context) {
     final info = _info;
     if (info == null) return widget.placeholder ?? const SizedBox.expand();
+    // Web: an HTML <video>, already mirrored and cropped to cover by CSS.
+    if (kIsWeb) return ClipRect(child: widget.vision.webPreview());
     Widget tex = Texture(textureId: info.textureId);
     tex = SizedBox(
       width: info.width.toDouble(),

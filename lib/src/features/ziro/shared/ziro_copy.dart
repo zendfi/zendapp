@@ -22,7 +22,6 @@ abstract final class ZiroCopy {
       "We stopped this because something didn't look right. Your money hasn't moved.";
   static const duplicatePalm =
       'This palm is already set up for palm pay on another Zend account.';
-  static const phoneOnly = 'This works in the Zend app on your phone.';
   static const brightness =
       'Turn your screen brightness all the way up so palms read well.';
 

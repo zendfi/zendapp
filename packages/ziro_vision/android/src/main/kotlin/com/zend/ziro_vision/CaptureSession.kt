@@ -73,6 +73,11 @@ class CaptureSession(
     private val landmarkTrack = mutableListOf<Map<String, String>>()
     private val shown = mutableListOf<Map<String, Any>>()
     private var faceEmbeddings = mutableListOf<FloatArray>()
+    // Study only (`samples: true`): the raw crops behind the templates, for the consented study.
+    private var samples = false
+    private val goodCrops = mutableListOf<Pair<Double, ByteArray>>()
+    private val sampleHands = mutableListOf<Map<String, Any>>()
+    private val faceCrops = mutableListOf<String>()
     private var flashStartUs = 0L
     private var lastGuide = ""
     private var lastQuad: List<ImageMath.P>? = null
@@ -158,6 +163,7 @@ class CaptureSession(
         colours = (args["colours"] as? List<String>)?.size ?: 0
         colourMs = (args["colour_ms"] as? Number)?.toInt() ?: 120
         deadlineMs = SystemClock.elapsedRealtime() + ((args["timeout_ms"] as? Number)?.toLong() ?: 30_000L)
+        samples = args["samples"] as? Boolean ?: false
         resetBuffers()
         palmsDone.clear()
         lockExposure(false)
@@ -188,6 +194,7 @@ class CaptureSession(
     private fun resetBuffers() {
         good.clear(); geometry.clear(); neutralCrops.clear(); flashFrames.clear(); landmarkTrack.clear(); shown.clear()
         faceEmbeddings.clear(); flashStartUs = 0L; lastGuide = ""; lastQuad = null
+        goodCrops.clear(); sampleHands.clear(); faceCrops.clear()
     }
 
     private fun lockExposure(lock: Boolean) {
@@ -306,6 +313,7 @@ class CaptureSession(
         guide("ok")
         lastQuad = quad
         good.add(sharp to palm.embed(crop))
+        if (samples) goodCrops.add(sharp to crop.copyOf())
         geometry.add(ImageMath.handGeometry(pts))
         if (wantFace && faceEmbeddings.size < 4) captureFace(rgb, w, h, mp, tUs)
         if (mode == "pay" && neutralCrops.size < 2) {
@@ -314,6 +322,11 @@ class CaptureSession(
         if (good.size < 8) return
         val best = good.sortedByDescending { it.first }.take(8).map { it.second }
         palmsDone.add(mapOf("hand" to (if (handed.isNotEmpty()) handed else target), "embedding" to b64(F16.encode(Stub.average(best)))))
+        if (samples) {
+            val crops = goodCrops.sortedByDescending { it.first }.take(8).map { b64(it.second) }
+            sampleHands.add(mapOf("hand" to (if (handed.isNotEmpty()) handed else target), "crops" to crops))
+            goodCrops.clear()
+        }
         good.clear()
         wantHands.removeAt(0)
         if (mode == "enroll") {
@@ -337,6 +350,7 @@ class CaptureSession(
             ImageMath.P(cx + s / 2, cy + s / 2), ImageMath.P(cx - s / 2, cy + s / 2),
         )
         val crop = ImageMath.warpGray(gray(rgb, w, h), w, h, quad, ImageMath.ROI) ?: return
+        if (samples) faceCrops.add(b64(crop))
         faceEmbeddings.add(face.embed(crop))
     }
 
@@ -367,6 +381,7 @@ class CaptureSession(
             "geometry" to b64(F16.encode(FloatArray(24) { geo[it].toFloat() })), "face" to faceVec,
         )
         if (flash != null) ev["flash"] = flash
+        if (samples) ev["samples"] = mapOf("palms" to sampleHands.toList(), "face" to faceCrops.toList())
         post(ev)
         resetBuffers()
     }

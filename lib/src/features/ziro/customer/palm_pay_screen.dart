@@ -18,6 +18,7 @@ import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
 import '../shared/ziro_pin_rules.dart';
 import '../shared/ziro_service.dart';
+import 'palm_study_screen.dart';
 
 /// Bump when counsel changes the consent text.
 const kZiroConsentVersion = 'draft-2026-11';
@@ -128,6 +129,15 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
     _load();
   }
 
+  /// The palm study is separate from palm pay and works while palm pay is off.
+  Widget _studyTile() => ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Palm study'),
+        subtitle: const Text('Share images of your palms to help build palm pay'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PalmStudyScreen())),
+      );
+
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
@@ -139,7 +149,13 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
     } else if (c == null) {
       body = const Center(child: ZendLoader());
     } else if (!c.enabled) {
-      body = const ZendErrorState(title: "Palm pay isn't available yet", subtitle: 'Check back soon.');
+      body = ListView(padding: const EdgeInsets.all(24), children: [
+        Text("Palm pay isn't available yet", style: TextStyle(color: zt.textPrimary, fontSize: 26, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text('Check back soon. Meanwhile you can help build it.', style: TextStyle(color: zt.textSecondary, fontSize: 15)),
+        const SizedBox(height: 16),
+        _studyTile(),
+      ]);
     } else if (s == null || !s.isSetUp) {
       body = ListView(padding: const EdgeInsets.all(24), children: [
         Text('Pay with your palm', style: TextStyle(color: zt.textPrimary, fontSize: 28, fontWeight: FontWeight.w700)),
@@ -150,14 +166,9 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
           style: TextStyle(color: zt.textSecondary, fontSize: 15),
         ),
         const SizedBox(height: 32),
-        if (kZiroCanScan)
-          PrimaryButton(label: 'Set up palm pay', onPressed: () => _open(PalmPayEnrollScreen(svc: _svc!)))
-        else
-          Text(
-            'Set up palm pay in the Zend app on your phone. It needs your phone camera to read your palms. '
-            'Once it is on, you can change your limits, PIN and payments here too.',
-            style: TextStyle(color: zt.textPrimary, fontSize: 15),
-          ),
+        PrimaryButton(label: 'Set up palm pay', onPressed: () => _open(PalmPayEnrollScreen(svc: _svc!))),
+        const SizedBox(height: 24),
+        _studyTile(),
       ]);
     } else {
       body = RefreshIndicator(
@@ -187,6 +198,7 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
             title: Text('Turn off and delete', style: TextStyle(color: zt.destructive)),
             onTap: _busy ? null : _delete,
           ),
+          _studyTile(),
           const Divider(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

@@ -1,0 +1,23 @@
+/// Non-web builds use the native plugin; this stands in for `web_backend.dart` so the
+/// conditional import compiles. Nothing here is ever called.
+library;
+
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+
+class ZiroWebBackend {
+  Never _no() => throw UnsupportedError('ziro_vision web backend on a non-web platform');
+
+  Stream<Map<String, Object?>> get events => _no();
+  Future<Map<String, Object?>> prepare() => _no();
+  Future<Map<String, Object?>> openPreview() => _no();
+  Future<void> closePreview() => _no();
+  Future<void> startCapture(Map<String, Object?> args) => _no();
+  void flashShown(int index) => _no();
+  Future<void> stopCapture() => _no();
+  Future<Uint8List> deviceKeyCreate(String alias) => _no();
+  Future<Uint8List> deviceKeySign(String alias, Uint8List data) => _no();
+  Future<String> deviceModel() => _no();
+  Widget preview() => _no();
+}

@@ -44,6 +44,11 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var track: [[String: String]] = []
     private var shown: [[String: Any]] = []
     private var faceVecs: [[Float]] = []
+    // Study only (`samples: true`): the raw crops behind the templates, for the consented study.
+    private var samples = false
+    private var goodCrops: [(Double, [UInt8])] = []
+    private var sampleHands: [[String: Any]] = []
+    private var faceCrops: [String] = []
     private var flashStartUs: Int64 = 0
     private var lastGuide = ""
     private var lastQuad: [ImageMath.P]?
@@ -88,6 +93,10 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
             queue.async { if i == -1 && self.flashStartUs == 0 { self.flashStartUs = t }; self.shown.append(["index": i, "t_us": String(t)]) }
             result(nil)
         case "stopCapture": queue.async { self.reset(); self.phase = .idle; self.lock(false) }; result(nil)
+        case "deviceModel":
+            var u = utsname(); uname(&u)
+            let machine = withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            result("Apple \(machine)")
         case "deviceKeyCreate": deviceKeyCreate(args, result)
         case "deviceKeySign": deviceKeySign(args, result)
         case "integrityToken": integrityToken(args, result)
@@ -217,6 +226,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         colours = (a["colours"] as? [String])?.count ?? 0
         colourMs = a["colour_ms"] as? Int ?? 120
         deadline = Date().addingTimeInterval(Double(a["timeout_ms"] as? Int ?? 30000) / 1000)
+        samples = a["samples"] as? Bool ?? false
         reset(); palmsDone = []
         lock(false)
         phase = .neutral
@@ -225,6 +235,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private func reset() {
         good = []; geometry = []; neutralCrops = []; flashFrames = []; track = []; shown = []; faceVecs = []
         flashStartUs = 0; lastGuide = ""; lastQuad = nil
+        goodCrops = []; sampleHands = []; faceCrops = []
     }
 
     private func guide(_ c: String) { if c != lastGuide { lastGuide = c; post(["type": "guide", "code": c]) } }
@@ -288,17 +299,26 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         guide("ok")
         lastQuad = quad
         good.append((sharp, embedPalm(crop)))
+        if samples { goodCrops.append((sharp, crop)) }
         geometry.append(ImageMath.geometry(pts))
         if wantFace && faceVecs.count < 4, let det = try? faces?.detect(videoFrame: img, timestampInMilliseconds: Int(tUs / 1000)).detections.first {
             let b = det.boundingBox, s = Double(max(b.width, b.height)) * 1.2, cx = Double(b.midX), cy = Double(b.midY)
             let q = [ImageMath.P(x: cx - s / 2, y: cy - s / 2), ImageMath.P(x: cx + s / 2, y: cy - s / 2),
                      ImageMath.P(x: cx + s / 2, y: cy + s / 2), ImageMath.P(x: cx - s / 2, y: cy + s / 2)]
-            if let fc = ImageMath.warpGray(gray(rgb, w * h), w, h, q, 224) { faceVecs.append(Stub.embed(ImageMath.clahe(fc), faceMatrix, 512)) }
+            if let fc = ImageMath.warpGray(gray(rgb, w * h), w, h, q, 224) {
+                if samples { faceCrops.append(b64(Data(fc))) }
+                faceVecs.append(Stub.embed(ImageMath.clahe(fc), faceMatrix, 512))
+            }
         }
         if mode == "pay" && neutralCrops.count < 2, let c = ImageMath.warpRgb(rgb, w, h, quad, 96) { neutralCrops.append(b64(Data(c))) }
         guard good.count >= 8 else { return }
         let best = good.sorted { $0.0 > $1.0 }.prefix(8).map { $0.1 }
         palmsDone.append(["hand": handed.isEmpty ? target : handed, "embedding": b64(F16.encode(Stub.average(Array(best))))])
+        if samples {
+            let crops = goodCrops.sorted { $0.0 > $1.0 }.prefix(8).map { b64(Data($0.1)) }
+            sampleHands.append(["hand": handed.isEmpty ? target : handed, "crops": crops])
+            goodCrops = []
+        }
         good = []
         wantHands.removeFirst()
         if mode == "enroll" {
@@ -333,6 +353,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         var ev: [String: Any?] = ["type": "captured", "model_version": palmVersion + (face != nil ? "+\(faceVersion)" : ""),
                                   "palms": palmsDone, "geometry": b64(F16.encode(geo.map { Float($0) })), "face": face]
         if let f = flash { ev["flash"] = f }
+        if samples { ev["samples"] = ["palms": sampleHands, "face": faceCrops] as [String: Any] }
         post(ev)
         reset()
     }

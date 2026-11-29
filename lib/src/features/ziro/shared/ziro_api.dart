@@ -24,6 +24,42 @@ class ZiroApi {
 
   Future<ZiroConfig> config() async => ZiroConfig(await _call('GET', '/config'));
 
+  // ── Palm study ────────────────────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> studyStatus() => _call('GET', '/study');
+
+  Future<Map<String, dynamic>> studyJoin({
+    required String consentVersion,
+    required bool adult,
+    required bool face,
+    required bool flash,
+  }) => _call('POST', '/study/join', {
+    'consent_version': consentVersion,
+    'adult': adult,
+    'face': face,
+    'flash': flash,
+  });
+
+  /// `{session_id, session_no, participant_id, upload_url, aad, info}`.
+  Future<Map<String, dynamic>> studyStartSession({
+    required String platform,
+    required String deviceModel,
+    required String lighting,
+    required int sizeBytes,
+  }) => _call('POST', '/study/sessions', {
+    'platform': platform,
+    'device_model': deviceModel,
+    'lighting': lighting,
+    'size_bytes': sizeBytes,
+  });
+
+  Future<void> studyFinishSession(String sessionId) async {
+    await _call('POST', '/study/sessions/${Uri.encodeComponent(sessionId)}/done');
+  }
+
+  /// `{ok, still_deleting}`.
+  Future<Map<String, dynamic>> studyLeave() => _call('POST', '/study/leave');
+
   Future<List<ZiroCampus>> campuses() async {
     final r = await _call('GET', '/campuses');
     return (r['campuses'] as List? ?? [])
