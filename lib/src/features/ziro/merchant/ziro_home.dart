@@ -128,6 +128,7 @@ class _OnboardingState extends State<_Onboarding> {
   String _category = 'Food and drink';
   List<ZiroCampus> _campuses = const [];
   String? _campus;
+  bool _campusesLoaded = false;
   bool _busy = false;
   String? _error;
 
@@ -137,8 +138,15 @@ class _OnboardingState extends State<_Onboarding> {
   void initState() {
     super.initState();
     widget.svc.api.campuses().then((c) {
-      if (mounted) setState(() => _campuses = c);
-    }).ignore();
+      if (mounted) setState(() {
+        _campuses = c;
+        _campusesLoaded = true;
+        // One campus: pick it.
+        if (c.length == 1) _campus = c.first.id;
+      });
+    }).catchError((Object _) {
+      if (mounted) setState(() => _campusesLoaded = true);
+    });
   }
 
   @override
@@ -204,8 +212,13 @@ class _OnboardingState extends State<_Onboarding> {
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: _campus,
-          decoration: const InputDecoration(labelText: 'Campus'),
-          items: [for (final c in _campuses) DropdownMenuItem(value: c.id, child: Text(c.name))],
+          decoration: InputDecoration(
+            labelText: 'Campus',
+            helperText: _campusesLoaded && _campuses.isEmpty ? "Ziro isn't open on any campus yet. Check back soon." : null,
+          ),
+          hint: Text(_campusesLoaded ? 'Choose your campus' : 'Loading…'),
+          items: [for (final c in _campuses) DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))],
+          isExpanded: true,
           onChanged: (v) => setState(() => _campus = v),
         ),
         if (_error != null) ...[

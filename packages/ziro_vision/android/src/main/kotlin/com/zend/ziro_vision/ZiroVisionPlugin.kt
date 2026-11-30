@@ -68,7 +68,7 @@ class ZiroVisionPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
             }
             "openPreview" -> {
                 val o = owner ?: return result.error("camera_failed", "no activity", null)
-                session().openPreview(o) { r, err -> if (r != null) result.success(r) else result.error(err ?: "camera_failed", null, null) }
+                session().openPreview(o, call.argument<String>("facing") ?: "front") { r, err -> if (r != null) result.success(r) else result.error(err ?: "camera_failed", null, null) }
             }
             "closePreview" -> { session?.closePreview(); result.success(null) }
             "startCapture" -> {

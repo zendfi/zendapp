@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'events.dart';
 import 'ziro_vision.dart';
 
 /// Live camera preview backed by a Flutter [Texture] (Android SurfaceProducer,
@@ -16,11 +17,15 @@ class ZiroPreview extends StatefulWidget {
   const ZiroPreview({
     super.key,
     required this.vision,
+    this.facing = CameraFacing.front,
     this.placeholder,
     this.onError,
   });
 
   final ZiroVision vision;
+
+  /// Changing it switches the camera. Stop a running capture first and start it again after.
+  final CameraFacing facing;
 
   /// Shown until the first preview description arrives, and on error.
   final Widget? placeholder;
@@ -44,7 +49,7 @@ class _ZiroPreviewState extends State<ZiroPreview> {
 
   Future<void> _open() async {
     try {
-      final info = await widget.vision.openPreview();
+      final info = await widget.vision.openPreview(facing: widget.facing);
       if (_disposed) {
         await widget.vision.closePreview();
         return;
@@ -52,6 +57,19 @@ class _ZiroPreviewState extends State<ZiroPreview> {
       setState(() => _info = info);
     } on PlatformException catch (e) {
       if (!_disposed) widget.onError?.call(e);
+    }
+  }
+
+  @override
+  void didUpdateWidget(ZiroPreview old) {
+    super.didUpdateWidget(old);
+    if (old.facing == widget.facing) return;
+    // The screen may already have switched the camera (to restart a capture on it).
+    final last = widget.vision.lastPreview;
+    if (last != null && widget.vision.facing == widget.facing) {
+      setState(() => _info = last);
+    } else {
+      _open();
     }
   }
 

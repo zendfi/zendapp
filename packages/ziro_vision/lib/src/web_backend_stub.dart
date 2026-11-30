@@ -11,7 +11,7 @@ class ZiroWebBackend {
 
   Stream<Map<String, Object?>> get events => _no();
   Future<Map<String, Object?>> prepare() => _no();
-  Future<Map<String, Object?>> openPreview() => _no();
+  Future<Map<String, Object?>> openPreview(String facing) => _no();
   Future<void> closePreview() => _no();
   Future<void> startCapture(Map<String, Object?> args) => _no();
   void flashShown(int index) => _no();

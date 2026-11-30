@@ -12,6 +12,7 @@ import 'package:ziro_vision/ziro_vision.dart';
 import '../../../core/zend_format.dart' show DisplayCurrency;
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
+import '../shared/ziro_camera.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
@@ -43,10 +44,22 @@ class _ZiroTillState extends State<ZiroTill> {
   ZiroSettled? _settled;
   int _scans = 0;
   StreamSubscription<ZiroVisionEvent>? _sub;
+  /// Back by default. Only the front camera can do the colour flash; with the back camera
+  /// every payment needs the customer's PIN.
+  CameraFacing _facing = CameraFacing.back;
+  bool _switching = false;
   final _pinKey = GlobalKey<ZiroPinPadState>();
 
   String get _currency => DisplayCurrency.isNaira ? 'NGN' : 'USD';
   ZiroService get _svc => widget.svc;
+
+  @override
+  void initState() {
+    super.initState();
+    ZiroCameraPrefs.load(ZiroCameraUse.till).then((f) {
+      if (mounted) setState(() => _facing = f);
+    }).ignore();
+  }
 
   @override
   void dispose() {
@@ -97,6 +110,9 @@ class _ZiroTillState extends State<ZiroTill> {
 
   Future<void> _startCapture() async {
     final ch = _challenge!;
+    // Open the chosen camera before capturing, so the capture knows which one it has.
+    await _svc.vision.openPreview(facing: _facing);
+    _facing = _svc.vision.facing;
     _sub?.cancel();
     _sub = _svc.vision.events.listen(_onEvent);
     setState(() {
@@ -104,6 +120,22 @@ class _ZiroTillState extends State<ZiroTill> {
       _guide = ZiroCopy.holdPalm;
     });
     await _svc.vision.startCapture(mode: CaptureMode.pay, colours: ch.colours, colourMs: ch.colourMs, timeout: const Duration(seconds: 25));
+  }
+
+  /// Restarts the palm step on the other camera (same charge, same challenge).
+  Future<void> _switchCamera() async {
+    if (_step != _Step.palm) return;
+    setState(() => _switching = true);
+    try {
+      await _svc.vision.stopCapture();
+      _facing = ziroOtherCamera(_facing);
+      await ZiroCameraPrefs.save(ZiroCameraUse.till, _facing);
+      await _startCapture();
+    } catch (e) {
+      _fail(ziroErrorText(e));
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
   }
 
   void _onEvent(ZiroVisionEvent e) {
@@ -332,16 +364,24 @@ class _ZiroTillState extends State<ZiroTill> {
             child: SizedBox(
               width: 280,
               height: 360,
-              child: ZiroPreview(
-                vision: _svc.vision,
-                onError: (e) => _fail(ziroCameraErrorCopy(e.code)),
-              ),
+              child: Stack(fit: StackFit.expand, children: [
+                ZiroPreview(
+                  vision: _svc.vision,
+                  facing: _facing,
+                  onError: (e) => _fail(ziroCameraErrorCopy(e.code)),
+                ),
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
+                ),
+              ]),
             ),
           ),
           const SizedBox(height: 20),
           Text(_guide, style: white.copyWith(fontSize: 22, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text(ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),
+          Text(ziroCameraNote(_facing, till: true) ?? ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),
         ]);
       case _Step.pin:
         final d = _pinAsk?.display;

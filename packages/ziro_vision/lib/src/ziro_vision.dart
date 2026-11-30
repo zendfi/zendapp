@@ -77,7 +77,12 @@ class PreviewInfo {
     required this.height,
     required this.quarterTurns,
     required this.mirror,
+    this.facing = CameraFacing.front,
   });
+
+  /// The camera actually open. A device with one camera (a laptop) may give front when back
+  /// was asked for.
+  final CameraFacing facing;
 
   final int textureId;
 
@@ -111,6 +116,16 @@ class ZiroVision {
   final MethodChannel _method;
   final EventChannel _events;
   Stream<ZiroVisionEvent>? _stream;
+
+  CameraFacing _facing = CameraFacing.front;
+
+  /// The camera the last [openPreview] opened. [startCapture] uses it.
+  CameraFacing get facing => _facing;
+
+  PreviewInfo? _lastPreview;
+
+  /// What the last [openPreview] returned; [ZiroPreview] reuses it after a switch.
+  PreviewInfo? get lastPreview => _lastPreview;
 
   /// Browser implementation; only used when [kIsWeb].
   static final ZiroWebBackend? _webBackend = kIsWeb ? ZiroWebBackend() : null;
@@ -162,6 +177,7 @@ class ZiroVision {
       }
     }
     final args = <String, Object?>{
+      'camera': _facing.name,
       'mode': mode.name,
       'hands': [for (final h in hands) h.name],
       'face': face,
@@ -247,18 +263,22 @@ class ZiroVision {
     );
   }
 
-  /// Opens the camera (if needed) and returns the preview texture.
-  Future<PreviewInfo> openPreview() async {
-    final r = kIsWeb ? await _web.openPreview() : await _method.invokeMapMethod<String, Object?>('openPreview');
+  /// Opens the [facing] camera (switching if the other one is open) and returns the preview.
+  /// Switching cameras during a capture: stop the capture first, then start it again.
+  Future<PreviewInfo> openPreview({CameraFacing facing = CameraFacing.front}) async {
+    final r = kIsWeb
+        ? await _web.openPreview(facing.name)
+        : await _method.invokeMapMethod<String, Object?>('openPreview', {'facing': facing.name});
     if (r == null) {
       throw PlatformException(code: 'camera_failed', message: 'no preview');
     }
-    return PreviewInfo(
+    return _lastPreview = PreviewInfo(
       textureId: (r['texture_id'] as num).toInt(),
       width: (r['width'] as num).toInt(),
       height: (r['height'] as num).toInt(),
       quarterTurns: (r['quarter_turns'] as num? ?? 0).toInt(),
       mirror: r['mirror'] as bool? ?? false,
+      facing: _facing = CameraFacing.parse(r['facing'] ?? facing.name),
     );
   }
 

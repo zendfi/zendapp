@@ -17,6 +17,16 @@ enum Hand {
 /// Capture mode (contracts.md §6 `startCapture.mode`).
 enum CaptureMode { enroll, pay }
 
+/// Which camera reads the palm. Templates are the same from both (frames are mirrored to the
+/// selfie view either way). Only the front camera can do the colour flash and read a face,
+/// so a pay scan from the back camera always needs the customer's PIN.
+enum CameraFacing {
+  front,
+  back;
+
+  static CameraFacing parse(Object? v) => v == 'back' ? back : front;
+}
+
 /// Guide codes (contracts.md §6). [unknown] covers codes added later.
 enum GuideCode {
   showPalm('show_palm'),

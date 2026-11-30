@@ -14,6 +14,8 @@ const MAX_SIDE = 640;
 let landmarker = null;
 let video = null;
 let stream = null;
+let streamFacing = null; // what the open camera really is
+let streamWant = null;   // what was asked for it
 let canvas = null;
 let ctx = null;
 let lastTs = 0;
@@ -43,38 +45,51 @@ export function videoElement() {
     video.setAttribute('autoplay', '');
     video.muted = true;
     // Selfie view, like the phone preview.
-    video.style.cssText = 'width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#000';
+    video.style.cssText = 'width:100%;height:100%;object-fit:cover;background:#000';
   }
   return video;
 }
 
-/** Opens the front camera. Resolves to {width, height} or rejects with 'camera_denied' / 'camera_failed'. */
-export async function openCamera() {
+/**
+ * Opens the 'front' or 'back' camera (switching if another is open). Resolves to
+ * {width, height, facing} or rejects with 'camera_denied' / 'camera_failed'. A device with one
+ * camera (most laptops) opens that one whatever is asked; `facing` says which it really is.
+ */
+export async function openCamera(want = 'front') {
   const v = videoElement();
+  if (stream && streamWant !== want) closeCamera();
   if (!stream) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('camera_failed');
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        video: { facingMode: { ideal: want === 'back' ? 'environment' : 'user' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
       });
     } catch (e) {
       const name = e && e.name;
       throw new Error(name === 'NotAllowedError' || name === 'SecurityError' ? 'camera_denied' : 'camera_failed');
     }
     v.srcObject = stream;
+    const s = stream.getVideoTracks()[0]?.getSettings?.() || {};
+    // Browsers that don't report facingMode (desktop webcams) have a front-style camera.
+    streamFacing = s.facingMode === 'environment' ? 'back' : 'front';
+    streamWant = want;
   }
+  // Selfie (mirrored) view for the front camera only. Analysis frames are always mirrored.
+  v.style.transform = streamFacing === 'front' ? 'scaleX(-1)' : 'none';
   await v.play().catch(() => {});
   if (!v.videoWidth) {
     await new Promise((res) => v.addEventListener('loadedmetadata', res, { once: true }));
   }
-  return { width: v.videoWidth, height: v.videoHeight };
+  return { width: v.videoWidth, height: v.videoHeight, facing: streamFacing };
 }
 
 export function closeCamera() {
   if (stream) {
     for (const t of stream.getTracks()) t.stop();
     stream = null;
+    streamFacing = null;
+    streamWant = null;
   }
   if (video) video.srcObject = null;
 }

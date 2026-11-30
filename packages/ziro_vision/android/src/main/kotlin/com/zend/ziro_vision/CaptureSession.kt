@@ -55,6 +55,10 @@ class CaptureSession(
     private val palm = Embedder(ctx, "palm_embedding", Stub.PALM_SEED, 256, "palm-0")
     private val face = Embedder(ctx, "face_embedding", Stub.FACE_SEED, 512, "face-0")
     private var faceAvailable = false
+    /** "front" or "back", set by [openPreview]. Frames are mirrored to the selfie view either
+     * way, so templates are the same from both cameras. The colour flash and the face only work
+     * with the front camera (the screen and the face are on that side). */
+    @Volatile private var facing = "front"
 
     // Capture state (worker thread only).
     private enum class Phase { IDLE, NEUTRAL, FLASH, DONE }
@@ -113,7 +117,8 @@ class CaptureSession(
         return mapOf("model_version" to palm.version, "face_model_version" to if (faceAvailable) face.version else null)
     }
 
-    fun openPreview(owner: LifecycleOwner, reply: (Map<String, Any?>?, String?) -> Unit) {
+    fun openPreview(owner: LifecycleOwner, requested: String, reply: (Map<String, Any?>?, String?) -> Unit) {
+        val want = if (requested == "back") "back" else "front"
         val future = ProcessCameraProvider.getInstance(ctx)
         future.addListener({
             try {
@@ -136,10 +141,14 @@ class CaptureSession(
                 val analysis = ab.build()
                 analysis.setAnalyzer(worker) { img -> analyze(img) }
                 p.unbindAll()
-                val cam = p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                val selector = if (want == "back") CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                val cam = p.bindToLifecycle(owner, selector, preview, analysis)
                 camera = cam
+                facing = want
+                // Upright = rotate by the sensor orientation; the front preview is then mirrored.
                 val turns = (cam.cameraInfo.sensorRotationDegrees / 90) % 4
-                reply(mapOf("texture_id" to sp.id(), "width" to 1280, "height" to 720, "quarter_turns" to turns, "mirror" to true), null)
+                reply(mapOf("texture_id" to sp.id(), "width" to 1280, "height" to 720, "quarter_turns" to turns,
+                    "mirror" to (want == "front"), "facing" to want), null)
             } catch (e: SecurityException) {
                 reply(null, "camera_denied")
             } catch (e: Exception) {
@@ -158,7 +167,7 @@ class CaptureSession(
         mode = args["mode"] as? String ?: "pay"
         @Suppress("UNCHECKED_CAST")
         wantHands = ((args["hands"] as? List<String>) ?: listOf("left", "right")).toMutableList()
-        wantFace = (args["face"] as? Boolean ?: false) && faceAvailable
+        wantFace = (args["face"] as? Boolean ?: false) && faceAvailable && facing == "front"
         @Suppress("UNCHECKED_CAST")
         colours = (args["colours"] as? List<String>)?.size ?: 0
         colourMs = (args["colour_ms"] as? Number)?.toInt() ?: 120
@@ -219,7 +228,8 @@ class CaptureSession(
         return t / 1000
     }
 
-    /** Upright, mirrored RGB copy of the frame. */
+    /** Upright, mirrored RGB copy of the frame (selfie view for both cameras, so MediaPipe's
+     * handedness and the palm crop are the same whichever camera took it). */
     private fun upright(img: ImageProxy): Triple<ByteArray, Int, Int> {
         val plane = img.planes[0]
         val buf = plane.buffer
@@ -300,8 +310,8 @@ class CaptureSession(
         if (widthPx > 0.45 * min(w, h)) { guide("move_back"); return }
         // Palm facing the camera: the wrist→index×wrist→pinky normal flips with the back of the hand.
         val cross = (pts[5].x - pts[0].x) * (pts[17].y - pts[0].y) - (pts[5].y - pts[0].y) * (pts[17].x - pts[0].x)
-        val facing = if (handed == "left") cross < 0 else cross > 0
-        if (handed.isNotEmpty() && !facing) { guide("show_palm"); return }
+        val palmToCamera = if (handed == "left") cross < 0 else cross > 0
+        if (handed.isNotEmpty() && !palmToCamera) { guide("show_palm"); return }
         val quad = ImageMath.palmQuad(pts)
         val g = gray(rgb, w, h)
         val crop = ImageMath.warpGray(g, w, h, quad, ImageMath.ROI) ?: return
@@ -316,7 +326,7 @@ class CaptureSession(
         if (samples) goodCrops.add(sharp to crop.copyOf())
         geometry.add(ImageMath.handGeometry(pts))
         if (wantFace && faceEmbeddings.size < 4) captureFace(rgb, w, h, mp, tUs)
-        if (mode == "pay" && neutralCrops.size < 2) {
+        if (mode == "pay" && facing == "front" && neutralCrops.size < 2) {
             ImageMath.warpRgb(rgb, w, h, quad, ImageMath.FLASH)?.let { neutralCrops.add(b64(it)) }
         }
         if (good.size < 8) return
@@ -334,7 +344,10 @@ class CaptureSession(
             if (wantHands.isEmpty()) finish(null) else lastGuide = ""
             return
         }
-        // Pay: one hand is enough. Hold exposure steady for the flash, then let Dart paint.
+        // Pay: one hand is enough. The back camera can't see the screen, so there is no colour
+        // flash: the scan goes without one and the enclave asks for the PIN.
+        if (facing != "front" || colours == 0) { finish(null); return }
+        // Hold exposure steady for the flash, then let Dart paint.
         lockExposure(true)
         phase = Phase.FLASH
         post(mapOf("type" to "ready_for_flash"))

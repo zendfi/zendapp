@@ -20,7 +20,7 @@ const _viewType = 'zend-ziro-preview';
 extension type _Shim(JSObject _) implements JSObject {
   external JSPromise<JSBoolean> prepare();
   external web.HTMLVideoElement videoElement();
-  external JSPromise<_Size> openCamera();
+  external JSPromise<_Size> openCamera(JSString facing);
   external void closeCamera();
   external JSNumber nowUs();
   external _Grab? grab();
@@ -32,6 +32,7 @@ extension type _Shim(JSObject _) implements JSObject {
 extension type _Size(JSObject _) implements JSObject {
   external JSNumber get width;
   external JSNumber get height;
+  external JSString get facing;
 }
 
 extension type _Grab(JSObject _) implements JSObject {
@@ -82,15 +83,25 @@ class ZiroWebBackend {
     }
   }
 
-  Future<Map<String, Object?>> openPreview() async {
+  String _facing = 'front';
+
+  Future<Map<String, Object?>> openPreview(String facing) async {
     try {
       final s = await _load();
-      final size = await s.openCamera().toDart;
+      final size = await s.openCamera(facing.toJS).toDart;
+      _facing = size.facing.toDart;
       if (!_viewRegistered) {
         ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) => s.videoElement());
         _viewRegistered = true;
       }
-      return {'texture_id': -1, 'width': size.width.toDartInt, 'height': size.height.toDartInt, 'quarter_turns': 0, 'mirror': false};
+      return {
+        'texture_id': -1,
+        'width': size.width.toDartInt,
+        'height': size.height.toDartInt,
+        'quarter_turns': 0,
+        'mirror': false,
+        'facing': _facing,
+      };
     } catch (e) {
       throw _err(e, 'camera_failed');
     }
@@ -104,8 +115,10 @@ class ZiroWebBackend {
   Future<void> startCapture(Map<String, Object?> args) async {
     final s = await _load();
     await s.prepare().toDart;
-    await s.openCamera().toDart;
-    _engine.start(args);
+    final size = await s.openCamera(((args['camera'] as String?) ?? _facing).toJS).toDart;
+    _facing = size.facing.toDart;
+    // The engine must know the camera really open (no flash or face from the back camera).
+    _engine.start({...args, 'camera': _facing});
     _loop?.cancel();
     // About 15 analysed frames a second; frames that arrive while one is in flight are skipped.
     _loop = Timer.periodic(const Duration(milliseconds: 66), (_) => _tick());

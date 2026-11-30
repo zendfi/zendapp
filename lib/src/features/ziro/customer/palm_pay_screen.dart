@@ -17,6 +17,7 @@ import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
 import '../shared/ziro_pin_rules.dart';
+import '../shared/ziro_camera.dart';
 import '../shared/ziro_service.dart';
 import 'palm_study_screen.dart';
 
@@ -245,16 +246,50 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
   StreamSubscription<ZiroVisionEvent>? _sub;
   String _guide = 'Show your left palm';
   String? _error;
+  CameraFacing? _facing;
+  bool _switching = false;
 
   @override
   void initState() {
     super.initState();
-    _start();
+    _init();
+  }
+
+  Future<void> _init() async {
+    // A face can only be read with the front camera; otherwise the customer's last choice.
+    final f = widget.face ? CameraFacing.front : await ZiroCameraPrefs.load(ZiroCameraUse.enroll);
+    if (!mounted) return;
+    setState(() => _facing = f);
+    await widget.svc.vision.openPreview(facing: f);
+    await _start();
+  }
+
+  /// Switching starts the capture again from the left palm.
+  Future<void> _switch() async {
+    final to = ziroOtherCamera(_facing ?? CameraFacing.back);
+    setState(() => _switching = true);
+    try {
+      await widget.svc.vision.stopCapture();
+      await widget.svc.vision.openPreview(facing: to);
+      if (!widget.face) await ZiroCameraPrefs.save(ZiroCameraUse.enroll, to);
+      if (!mounted) return;
+      setState(() {
+        _facing = widget.svc.vision.facing;
+        _guide = 'Show your left palm';
+        _error = null;
+      });
+      await _start();
+    } catch (e) {
+      if (mounted) setState(() => _error = ziroErrorText(e));
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
   }
 
   Future<void> _start() async {
     try {
       await widget.svc.vision.prepare();
+      _sub?.cancel();
       _sub = widget.svc.vision.events.listen((e) {
         switch (e) {
           case GuideEvent(:final rawCode):
@@ -285,17 +320,32 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
+    final facing = _facing;
+    final note = facing == null ? null : ziroCameraNote(facing, face: widget.face);
     return Column(children: [
       Expanded(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
-          child: ZiroPreview(vision: widget.svc.vision, onError: (e) => setState(() => _error = ziroCameraErrorCopy(e.code))),
+          child: facing == null
+              ? const SizedBox.expand()
+              : Stack(fit: StackFit.expand, children: [
+                  ZiroPreview(
+                    vision: widget.svc.vision,
+                    facing: facing,
+                    onError: (e) => setState(() => _error = ziroCameraErrorCopy(e.code)),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: ZiroCameraSwitch(facing: facing, onPressed: _switching ? null : _switch),
+                  ),
+                ]),
         ),
       ),
       const SizedBox(height: 16),
       Text(_error ?? _guide, style: TextStyle(color: _error != null ? zt.destructive : zt.textPrimary, fontSize: 20), textAlign: TextAlign.center),
       const SizedBox(height: 4),
-      Text(ZiroCopy.handsLength, style: TextStyle(color: zt.textSecondary)),
+      Text(note ?? ZiroCopy.handsLength, style: TextStyle(color: zt.textSecondary)),
     ]);
   }
 }

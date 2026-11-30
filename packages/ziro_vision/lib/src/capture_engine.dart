@@ -52,6 +52,7 @@ class CaptureEngine {
   int _colourMs = 120;
   int _deadlineMs = 0;
   bool _samples = false;
+  String _camera = 'front';
   final _good = <(double, Float32List)>[];
   final _goodCrops = <(double, Uint8List)>[];
   final _geometry = <Float64List>[];
@@ -78,6 +79,7 @@ class CaptureEngine {
     _colourMs = (a['colour_ms'] as num?)?.toInt() ?? 120;
     _deadlineMs = nowMs() + ((a['timeout_ms'] as num?)?.toInt() ?? 30000);
     _samples = a['samples'] == true;
+    _camera = a['camera'] == 'back' ? 'back' : 'front';
     _reset();
     _palmsDone.clear();
     _phase = _Phase.neutral;
@@ -164,7 +166,7 @@ class CaptureEngine {
     _good.add((sharp, ref.palmStubEmbedding(crop, _palmMatrix!)));
     if (_samples) _goodCrops.add((sharp, crop));
     _geometry.add(ref.handGeometry(pts));
-    if (_mode == 'pay' && _neutralCrops.length < 2) {
+    if (_mode == 'pay' && _camera == 'front' && _neutralCrops.length < 2) {
       final c = warpRgba(f.rgba, w, h, quad, kFlashSide);
       if (c != null) _neutralCrops.add(base64.encode(c));
     }
@@ -186,6 +188,11 @@ class CaptureEngine {
       } else {
         _lastGuide = '';
       }
+      return;
+    }
+    // The back camera can't see the screen: no colour flash; the enclave asks for the PIN.
+    if (_camera != 'front' || _colours == 0) {
+      _finish(null);
       return;
     }
     _phase = _Phase.flash;

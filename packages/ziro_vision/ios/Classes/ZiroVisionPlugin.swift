@@ -19,6 +19,10 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private let queue = DispatchQueue(label: "ziro.vision")
     private var session: AVCaptureSession?
     private var device: AVCaptureDevice?
+    /// "front" or "back". Frames are mirrored to the selfie view either way (the connection
+    /// mirrors them), so templates match across cameras. The colour flash and the face need
+    /// the front camera.
+    private var facing = "front"
     private var hands: HandLandmarker?
     private var faces: FaceDetector?
     private var palmMatrix: [Float] = []
@@ -83,7 +87,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         let args = call.arguments as? [String: Any] ?? [:]
         switch call.method {
         case "prepare": queue.async { self.prepare(result) }
-        case "openPreview": openPreview(result)
+        case "openPreview": openPreview(args["facing"] as? String == "back" ? "back" : "front", result)
         case "closePreview":
             queue.async { if self.phase != .neutral && self.phase != .flash { self.session?.stopRunning() } }
             result(nil)
@@ -158,16 +162,19 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
 
     // MARK: camera
 
-    private func openPreview(_ result: @escaping FlutterResult) {
+    private func openPreview(_ want: String, _ result: @escaping FlutterResult) {
         AVCaptureDevice.requestAccess(for: .video) { ok in
             guard ok else { DispatchQueue.main.async { result(FlutterError(code: "camera_denied", message: nil, details: nil)) }; return }
             self.queue.async {
                 do {
-                    if self.session == nil { try self.configure() }
+                    if self.session == nil || self.facing != want { try self.configure(want) }
                     self.session?.startRunning()
                     DispatchQueue.main.async {
                         if self.textureId == 0 { self.textureId = self.textures.register(self) }
-                        result(["texture_id": self.textureId, "width": 1280, "height": 720, "quarter_turns": 0, "mirror": true])
+                        // The texture is the (mirrored) analysis buffer: already the selfie view
+                        // for the front camera; un-mirror it for the back camera.
+                        result(["texture_id": self.textureId, "width": 1280, "height": 720, "quarter_turns": 0,
+                                "mirror": want == "back", "facing": want])
                     }
                 } catch {
                     DispatchQueue.main.async { result(FlutterError(code: "camera_failed", message: "\(error)", details: nil)) }
@@ -176,10 +183,13 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         }
     }
 
-    private func configure() throws {
+    private func configure(_ want: String) throws {
+        session?.stopRunning()
+        session = nil
         let s = AVCaptureSession()
         s.sessionPreset = .hd1280x720
-        guard let d = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) else { throw NSError(domain: "ziro", code: 2) }
+        let position: AVCaptureDevice.Position = want == "back" ? .back : .front
+        guard let d = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) else { throw NSError(domain: "ziro", code: 2) }
         let input = try AVCaptureDeviceInput(device: d)
         s.addInput(input)
         let out = AVCaptureVideoDataOutput()
@@ -197,6 +207,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         d.unlockForConfiguration()
         session = s
         device = d
+        facing = want
     }
 
     private func lock(_ on: Bool) {
@@ -222,7 +233,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private func start(_ a: [String: Any]) {
         mode = a["mode"] as? String ?? "pay"
         wantHands = a["hands"] as? [String] ?? ["left", "right"]
-        wantFace = (a["face"] as? Bool ?? false) && faces != nil
+        wantFace = (a["face"] as? Bool ?? false) && faces != nil && facing == "front"
         colours = (a["colours"] as? [String])?.count ?? 0
         colourMs = a["colour_ms"] as? Int ?? 120
         deadline = Date().addingTimeInterval(Double(a["timeout_ms"] as? Int ?? 30000) / 1000)
@@ -310,7 +321,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
                 faceVecs.append(Stub.embed(ImageMath.clahe(fc), faceMatrix, 512))
             }
         }
-        if mode == "pay" && neutralCrops.count < 2, let c = ImageMath.warpRgb(rgb, w, h, quad, 96) { neutralCrops.append(b64(Data(c))) }
+        if mode == "pay" && facing == "front" && neutralCrops.count < 2, let c = ImageMath.warpRgb(rgb, w, h, quad, 96) { neutralCrops.append(b64(Data(c))) }
         guard good.count >= 8 else { return }
         let best = good.sorted { $0.0 > $1.0 }.prefix(8).map { $0.1 }
         palmsDone.append(["hand": handed.isEmpty ? target : handed, "embedding": b64(F16.encode(Stub.average(Array(best))))])
@@ -326,6 +337,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
             if wantHands.isEmpty { finish(nil) } else { lastGuide = "" }
             return
         }
+        // The back camera can't see the screen: no colour flash, and the enclave asks for the PIN.
+        if facing != "front" || colours == 0 { finish(nil); return }
         lock(true)
         phase = .flash
         post(["type": "ready_for_flash"])

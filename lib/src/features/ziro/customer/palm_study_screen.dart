@@ -17,6 +17,7 @@ import '../../../core/zend_state.dart';
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
 import '../shared/ziro_bytes.dart';
+import '../shared/ziro_camera.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_hpke.dart';
 import '../shared/ziro_service.dart';
@@ -308,6 +309,10 @@ class _StudySessionState extends State<_StudySession> {
   List<String> _colours = const [];
   static const _colourMs = 120;
   static const _noSkin = 'none';
+  /// Palms: the saved choice (back by default). The face and the flash clip need the front
+  /// camera, so those steps switch to it.
+  CameraFacing _facing = CameraFacing.back;
+  bool _switching = false;
 
   ZiroVision get _vision => widget.svc.vision;
 
@@ -319,6 +324,8 @@ class _StudySessionState extends State<_StudySession> {
   }
 
   Future<void> _startPalms() async {
+    _facing = widget.allowFace ? CameraFacing.front : await ZiroCameraPrefs.load(ZiroCameraUse.study);
+    if (!mounted) return;
     setState(() {
       _step = _S.palms;
       _guide = 'Show your left palm';
@@ -326,6 +333,8 @@ class _StudySessionState extends State<_StudySession> {
     });
     try {
       await _vision.prepare();
+      await _vision.openPreview(facing: _facing);
+      _facing = _vision.facing;
       _sub?.cancel();
       _sub = _vision.events.listen((e) {
         switch (e) {
@@ -341,7 +350,12 @@ class _StudySessionState extends State<_StudySession> {
             break;
         }
       });
-      await _vision.startCapture(mode: CaptureMode.enroll, face: widget.allowFace, samples: true, timeout: const Duration(seconds: 90));
+      await _vision.startCapture(
+        mode: CaptureMode.enroll,
+        face: widget.allowFace && _facing == CameraFacing.front,
+        samples: true,
+        timeout: const Duration(seconds: 90),
+      );
     } catch (e) {
       _fail(ziroErrorText(e));
     }
@@ -360,7 +374,41 @@ class _StudySessionState extends State<_StudySession> {
     }
   }
 
+  Future<void> _switchCamera() async {
+    if (_step != _S.palms) return;
+    setState(() => _switching = true);
+    try {
+      await _vision.stopCapture();
+      final to = ziroOtherCamera(_facing);
+      await ZiroCameraPrefs.save(ZiroCameraUse.study, to);
+      await _vision.openPreview(facing: to);
+      _facing = _vision.facing;
+      if (!mounted) return;
+      setState(() {
+        _guide = 'Show your left palm';
+        _error = null;
+      });
+      await _vision.startCapture(
+        mode: CaptureMode.enroll,
+        face: widget.allowFace && _facing == CameraFacing.front,
+        samples: true,
+        timeout: const Duration(seconds: 90),
+      );
+    } catch (e) {
+      _fail(ziroErrorText(e));
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
   Future<void> _startFlash() async {
+    // The flash clip is the screen's light on the palm: front camera only.
+    await _vision.openPreview(facing: CameraFacing.front);
+    _facing = _vision.facing;
+    if (_facing != CameraFacing.front) {
+      _send(null);
+      return;
+    }
     final r = Random.secure();
     _colours = [for (var i = 0; i < 6; i++) '#${(r.nextInt(0xFFFFFF) | 0x404040).toRadixString(16).padLeft(6, '0').toUpperCase()}'];
     setState(() {
@@ -518,11 +566,23 @@ class _StudySessionState extends State<_StudySession> {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
-                child: ZiroPreview(vision: _vision, onError: (e) => _fail(ziroCameraErrorCopy(e.code))),
+                child: Stack(fit: StackFit.expand, children: [
+                  ZiroPreview(vision: _vision, facing: _facing, onError: (e) => _fail(ziroCameraErrorCopy(e.code))),
+                  if (_step == _S.palms)
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
+                    ),
+                ]),
               ),
             ),
             const SizedBox(height: 16),
             Text(_guide, style: TextStyle(color: zt.textPrimary, fontSize: 20), textAlign: TextAlign.center),
+            if (ziroCameraNote(_facing, face: widget.allowFace) != null) ...[
+              const SizedBox(height: 4),
+              Text(ziroCameraNote(_facing, face: widget.allowFace)!, style: TextStyle(color: zt.textSecondary)),
+            ],
             const SizedBox(height: 8),
           ]),
         );
