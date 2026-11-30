@@ -513,9 +513,14 @@ class _StudySessionState extends State<_StudySession> {
       if (body.length != size) throw const ZiroException(ZiroCopy.failed);
       final r = await Dio().put<void>(
         s['upload_url'] as String,
-        data: Stream.fromIterable([body]),
+        // Plain bytes: browsers can't upload a Dart stream, and they set Content-Length
+        // themselves (setting it by hand is refused there).
+        data: body,
         options: Options(
-          headers: {Headers.contentLengthHeader: body.length, Headers.contentTypeHeader: 'application/octet-stream'},
+          headers: {
+            if (!kIsWeb) Headers.contentLengthHeader: body.length,
+            Headers.contentTypeHeader: 'application/octet-stream',
+          },
           sendTimeout: const Duration(minutes: 2),
           validateStatus: (_) => true,
         ),
