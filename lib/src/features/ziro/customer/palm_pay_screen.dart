@@ -293,7 +293,9 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
 
   Future<void> _start() async {
     try {
+      if (mounted) setState(() => _guide = 'Getting the palm reader ready…');
       await widget.svc.vision.prepare();
+      if (mounted) setState(() => _guide = _handsDone == 0 ? 'Show your left palm' : 'Now show your right palm');
       _sub?.cancel();
       _sub = widget.svc.vision.events.listen((e) {
         switch (e) {
