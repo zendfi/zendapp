@@ -48,6 +48,7 @@ class _ZiroTillState extends State<ZiroTill> {
   /// every payment needs the customer's PIN.
   CameraFacing _facing = CameraFacing.back;
   bool _switching = false;
+  double _progress = 0;
   final _pinKey = GlobalKey<ZiroPinPadState>();
 
   String get _currency => DisplayCurrency.isNaira ? 'NGN' : 'USD';
@@ -118,6 +119,7 @@ class _ZiroTillState extends State<ZiroTill> {
     setState(() {
       _step = _Step.palm;
       _guide = ZiroCopy.holdPalm;
+      _progress = 0;
     });
     await _svc.vision.startCapture(mode: CaptureMode.pay, colours: ch.colours, colourMs: ch.colourMs, timeout: const Duration(seconds: 25));
   }
@@ -142,6 +144,13 @@ class _ZiroTillState extends State<ZiroTill> {
     switch (e) {
       case GuideEvent(:final rawCode):
         if (_step == _Step.palm) setState(() => _guide = ziroGuideCopy(rawCode));
+      case ProgressEvent(:final fraction):
+        if (_step == _Step.palm) {
+          setState(() {
+            _progress = fraction;
+            _guide = 'Hold still…';
+          });
+        }
       case ReadyForFlashEvent():
         _runFlash();
       case CapturedEvent():
@@ -378,7 +387,15 @@ class _ZiroTillState extends State<ZiroTill> {
               ]),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: 280,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(value: _progress, minHeight: 6, backgroundColor: Colors.white24, color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(_guide, style: white.copyWith(fontSize: 22, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 6),
           Text(ziroCameraNote(_facing, till: true) ?? ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),

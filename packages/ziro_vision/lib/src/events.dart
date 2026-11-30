@@ -186,6 +186,12 @@ sealed class ZiroVisionEvent {
         return GuideEvent(GuideCode.parse(m['code']), rawCode: '${m['code']}');
       case 'ready_for_flash':
         return const ReadyForFlashEvent();
+      case 'progress':
+        final hand = Hand.tryParse(m['hand']);
+        final good = (m['good'] as num?)?.toInt();
+        final need = (m['need'] as num?)?.toInt();
+        if (hand == null || good == null || need == null || need <= 0) return null;
+        return ProgressEvent(hand, good, need);
       case 'hand_done':
         final hand = Hand.tryParse(m['hand']);
         if (hand == null) return null;
@@ -214,6 +220,17 @@ class GuideEvent extends ZiroVisionEvent {
 /// `colourMs`, calling `flashShown(i)` right after each paint.
 class ReadyForFlashEvent extends ZiroVisionEvent {
   const ReadyForFlashEvent();
+}
+
+/// A good frame of [hand] was taken: [good] of the [need] needed. Show it as progress.
+class ProgressEvent extends ZiroVisionEvent {
+  const ProgressEvent(this.hand, this.good, this.need);
+
+  final Hand hand;
+  final int good;
+  final int need;
+
+  double get fraction => (good / need).clamp(0.0, 1.0);
 }
 
 class HandDoneEvent extends ZiroVisionEvent {

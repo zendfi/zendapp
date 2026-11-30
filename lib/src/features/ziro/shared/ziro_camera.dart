@@ -51,3 +51,40 @@ String? ziroCameraNote(CameraFacing facing, {bool face = false, bool till = fals
   if (till) return 'With the back camera, customers always enter their Ziro PIN.';
   return null;
 }
+
+/// Two segments, one per palm: done, filling, or waiting.
+class ZiroCaptureProgress extends StatelessWidget {
+  const ZiroCaptureProgress({super.key, required this.handsDone, required this.hands, required this.progress});
+  final int handsDone;
+  final int hands;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = Theme.of(context).colorScheme.primary;
+    final off = on.withValues(alpha: 0.18);
+    return Row(children: [
+      for (var i = 0; i < hands; i++) ...[
+        if (i > 0) const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: i < handsDone ? 1 : (i == handsDone ? progress : 0),
+                minHeight: 6,
+                backgroundColor: off,
+                color: on,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${i == 0 ? 'Left' : 'Right'} palm${i < handsDone ? ' ✓' : ''}',
+              style: TextStyle(fontSize: 12, color: i <= handsDone ? on : off.withValues(alpha: 0.6)),
+            ),
+          ]),
+        ),
+      ],
+    ]);
+  }
+}

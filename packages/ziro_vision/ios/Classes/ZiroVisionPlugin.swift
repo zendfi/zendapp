@@ -56,6 +56,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var flashStartUs: Int64 = 0
     private var lastGuide = ""
     private var lastQuad: [ImageMath.P]?
+    /// MediaPipe's label for the hand already captured (enroll), to spot the same hand twice.
+    private var firstLabel: String?
 
     init(registrar: FlutterPluginRegistrar) {
         self.registrar = registrar
@@ -238,7 +240,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         colourMs = a["colour_ms"] as? Int ?? 120
         deadline = Date().addingTimeInterval(Double(a["timeout_ms"] as? Int ?? 30000) / 1000)
         samples = a["samples"] as? Bool ?? false
-        reset(); palmsDone = []
+        reset(); palmsDone = []; firstLabel = nil
         lock(false)
         phase = .neutral
     }
@@ -295,18 +297,17 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
 
     private func neutral(_ tUs: Int64, _ rgb: [UInt8], _ w: Int, _ h: Int, _ pts: [ImageMath.P], _ handed: String, _ img: MPImage) {
         guard let target = wantHands.first else { return }
-        if mode == "enroll" && !handed.isEmpty && handed != target { guide("other_hand"); return }
+        if mode == "enroll" && !handed.isEmpty && handed == firstLabel { guide("other_hand"); return }
         let width = hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y), side = Double(min(w, h))
-        if width < 0.12 * side { guide("move_closer"); return }
-        if width > 0.45 * side { guide("move_back"); return }
+        if width < 0.07 * side { guide("move_closer"); return }
+        if width > 0.6 * side { guide("move_back"); return }
         let cross = (pts[5].x - pts[0].x) * (pts[17].y - pts[0].y) - (pts[5].y - pts[0].y) * (pts[17].x - pts[0].x)
-        if !handed.isEmpty && !(handed == "left" ? cross < 0 : cross > 0) { guide("show_palm"); return }
         let quad = ImageMath.palmQuad(pts)
         guard let crop = ImageMath.warpGray(gray(rgb, w * h), w, h, quad, 224) else { return }
         if ImageMath.mean(crop) < 40 { guide("too_dark"); return }
         if ImageMath.saturated(crop) > 0.08 { guide("too_bright"); return }
         let sharp = ImageMath.laplacianVariance(crop, 224, 224)
-        if sharp < 25 { guide("hold_still"); return }
+        if sharp < 8 { guide("hold_still"); return }
         guide("ok")
         lastQuad = quad
         good.append((sharp, embedPalm(crop)))
@@ -322,12 +323,14 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
             }
         }
         if mode == "pay" && facing == "front" && neutralCrops.count < 2, let c = ImageMath.warpRgb(rgb, w, h, quad, 96) { neutralCrops.append(b64(Data(c))) }
+        post(["type": "progress", "hand": target, "good": good.count, "need": 8])
         guard good.count >= 8 else { return }
+        if firstLabel == nil && !handed.isEmpty { firstLabel = handed }
         let best = good.sorted { $0.0 > $1.0 }.prefix(8).map { $0.1 }
-        palmsDone.append(["hand": handed.isEmpty ? target : handed, "embedding": b64(F16.encode(Stub.average(Array(best))))])
+        palmsDone.append(["hand": target, "embedding": b64(F16.encode(Stub.average(Array(best))))])
         if samples {
             let crops = goodCrops.sorted { $0.0 > $1.0 }.prefix(8).map { b64(Data($0.1)) }
-            sampleHands.append(["hand": handed.isEmpty ? target : handed, "crops": crops])
+            sampleHands.append(["hand": target, "crops": crops])
             goodCrops = []
         }
         good = []

@@ -248,6 +248,9 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
   String? _error;
   CameraFacing? _facing;
   bool _switching = false;
+  /// 0..1 for the hand being read; how many hands are done.
+  double _progress = 0;
+  int _handsDone = 0;
 
   @override
   void initState() {
@@ -277,6 +280,8 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
         _facing = widget.svc.vision.facing;
         _guide = 'Show your left palm';
         _error = null;
+        _progress = 0;
+        _handsDone = 0;
       });
       await _start();
     } catch (e) {
@@ -294,8 +299,17 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
         switch (e) {
           case GuideEvent(:final rawCode):
             setState(() => _guide = ziroGuideCopy(rawCode));
+          case ProgressEvent(:final fraction):
+            setState(() {
+              _progress = fraction;
+              _guide = 'Hold still, reading your palm…';
+            });
           case HandDoneEvent(:final hand):
-            setState(() => _guide = hand == Hand.left ? 'Now show your right palm' : 'Got it');
+            setState(() {
+              _handsDone++;
+              _progress = 0;
+              _guide = hand == Hand.left ? 'Left palm done. Now show your right palm' : 'Both palms done';
+            });
           case CapturedEvent():
             widget.onCaptured(e);
           case ErrorEvent(:final rawCode):
@@ -342,7 +356,9 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
                 ]),
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
+      ZiroCaptureProgress(handsDone: _handsDone, hands: 2, progress: _progress),
+      const SizedBox(height: 12),
       Text(_error ?? _guide, style: TextStyle(color: _error != null ? zt.destructive : zt.textPrimary, fontSize: 20), textAlign: TextAlign.center),
       const SizedBox(height: 4),
       Text(note ?? ZiroCopy.handsLength, style: TextStyle(color: zt.textSecondary)),

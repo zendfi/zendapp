@@ -313,6 +313,8 @@ class _StudySessionState extends State<_StudySession> {
   /// camera, so those steps switch to it.
   CameraFacing _facing = CameraFacing.back;
   bool _switching = false;
+  double _progress = 0;
+  int _handsDone = 0;
 
   ZiroVision get _vision => widget.svc.vision;
 
@@ -330,6 +332,8 @@ class _StudySessionState extends State<_StudySession> {
       _step = _S.palms;
       _guide = 'Show your left palm';
       _error = null;
+      _progress = 0;
+      _handsDone = 0;
     });
     try {
       await _vision.prepare();
@@ -340,8 +344,17 @@ class _StudySessionState extends State<_StudySession> {
         switch (e) {
           case GuideEvent(:final rawCode):
             if (_step == _S.palms) setState(() => _guide = ziroGuideCopy(rawCode));
+          case ProgressEvent(:final fraction):
+            setState(() {
+              _progress = fraction;
+              _guide = 'Hold still, reading your palm…';
+            });
           case HandDoneEvent(:final hand):
-            setState(() => _guide = hand == Hand.left ? 'Now show your right palm' : 'Got it');
+            setState(() {
+              _handsDone++;
+              _progress = 0;
+              _guide = hand == Hand.left ? 'Left palm done. Now show your right palm' : 'Both palms done';
+            });
           case CapturedEvent():
             _palmsDone(e);
           case ErrorEvent(:final rawCode):
@@ -387,6 +400,8 @@ class _StudySessionState extends State<_StudySession> {
       setState(() {
         _guide = 'Show your left palm';
         _error = null;
+        _progress = 0;
+        _handsDone = 0;
       });
       await _vision.startCapture(
         mode: CaptureMode.enroll,
@@ -577,7 +592,9 @@ class _StudySessionState extends State<_StudySession> {
                 ]),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            if (_step == _S.palms) ZiroCaptureProgress(handsDone: _handsDone, hands: 2, progress: _progress),
+            const SizedBox(height: 12),
             Text(_guide, style: TextStyle(color: zt.textPrimary, fontSize: 20), textAlign: TextAlign.center),
             if (ziroCameraNote(_facing, face: widget.allowFace) != null) ...[
               const SizedBox(height: 4),

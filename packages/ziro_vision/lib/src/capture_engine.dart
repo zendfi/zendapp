@@ -65,6 +65,12 @@ class CaptureEngine {
   int _flashStartUs = 0;
   String _lastGuide = '';
   List<(double, double)>? _lastQuad;
+  String? _firstLabel;
+
+  /// Frames a hand needs, and the sharpness each needs (Laplacian variance of the enlarged
+  /// 224×224 crop; enlarging a ~100 px palm smooths it, so this is low).
+  static const needFrames = 8;
+  static const minSharpness = 8.0;
 
   bool get active => _phase == _Phase.neutral || _phase == _Phase.flash;
 
@@ -82,6 +88,7 @@ class CaptureEngine {
     _camera = a['camera'] == 'back' ? 'back' : 'front';
     _reset();
     _palmsDone.clear();
+    _firstLabel = null;
     _phase = _Phase.neutral;
   }
 
@@ -142,17 +149,14 @@ class CaptureEngine {
     final target = _wantHands.first;
     final handed = f.handed;
     final w = f.width, h = f.height;
-    if (_mode == 'enroll' && handed.isNotEmpty && handed != target) {
+    if (_mode == 'enroll' && handed.isNotEmpty && handed == _firstLabel) {
       _guide('other_hand');
       return;
     }
     final side = math.min(w, h).toDouble();
     final widthPx = _dist(pts[5], pts[17]);
-    if (widthPx < 0.12 * side) return _guide('move_closer');
-    if (widthPx > 0.45 * side) return _guide('move_back');
-    final cross = (pts[5].$1 - pts[0].$1) * (pts[17].$2 - pts[0].$2) - (pts[5].$2 - pts[0].$2) * (pts[17].$1 - pts[0].$1);
-    final facing = handed == 'left' ? cross < 0 : cross > 0;
-    if (handed.isNotEmpty && !facing) return _guide('show_palm');
+    if (widthPx < 0.07 * side) return _guide('move_closer');
+    if (widthPx > 0.6 * side) return _guide('move_back');
     final quad = ref.palmQuad(pts);
     final gray = grayOf(f.rgba, w, h);
     final crop = ref.warpGray(gray, w, h, quad, ref.roiSize);
@@ -160,7 +164,7 @@ class CaptureEngine {
     if (meanOf(crop) < 40) return _guide('too_dark');
     if (saturatedFraction(crop) > 0.08) return _guide('too_bright');
     final sharp = laplacianVariance(crop, ref.roiSize, ref.roiSize);
-    if (sharp < 25.0) return _guide('hold_still');
+    if (sharp < minSharpness) return _guide('hold_still');
     _guide('ok');
     _lastQuad = quad;
     _good.add((sharp, ref.palmStubEmbedding(crop, _palmMatrix!)));
@@ -170,8 +174,11 @@ class CaptureEngine {
       final c = warpRgba(f.rgba, w, h, quad, kFlashSide);
       if (c != null) _neutralCrops.add(base64.encode(c));
     }
-    if (_good.length < 8) return;
-    final hand = handed.isNotEmpty ? handed : target;
+    emit({'type': 'progress', 'hand': target, 'good': _good.length, 'need': needFrames});
+    if (_good.length < needFrames) return;
+    if (_firstLabel == null && handed.isNotEmpty) _firstLabel = handed;
+    // Labelled by the order the customer was asked for (left, then right).
+    final hand = target;
     final best = ([..._good]..sort((a, b) => b.$1.compareTo(a.$1))).take(8).map((e) => e.$2).toList();
     _palmsDone.add({'hand': hand, 'embedding': F16.encodeBase64(ref.averageEmbeddings(best))});
     if (_samples) {
