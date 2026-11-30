@@ -7,7 +7,7 @@ import '../../../models/api_exceptions.dart';
 abstract final class ZiroCopy {
   static const failed = "That didn't go through. Try again.";
   static const holdPalm = 'Hold your palm up to the screen';
-  static const handsLength = "About a hand's length away";
+  static const handsLength = 'Hold your palm about 20 cm from the camera';
   static const holdStill = 'Hold still';
   static const checking = "Checking it's you";
   static const notFound = "We couldn't find you";

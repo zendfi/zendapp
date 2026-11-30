@@ -85,6 +85,9 @@ class CaptureSession(
     private var flashStartUs = 0L
     private var lastGuide = ""
     private var lastQuad: List<ImageMath.P>? = null
+    /** MediaPipe's left/right label for the hand already captured (enroll), to spot the same
+     * hand shown twice. Labels are only compared with each other, never trusted as truth. */
+    private var firstLabel: String? = null
 
     private fun assetPath(name: String) =
         FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("packages/ziro_vision/assets/models/$name")
@@ -175,6 +178,7 @@ class CaptureSession(
         samples = args["samples"] as? Boolean ?: false
         resetBuffers()
         palmsDone.clear()
+        firstLabel = null
         lockExposure(false)
         phase = Phase.NEUTRAL
     }
@@ -205,6 +209,11 @@ class CaptureSession(
         faceEmbeddings.clear(); flashStartUs = 0L; lastGuide = ""; lastQuad = null
         goodCrops.clear(); sampleHands.clear(); faceCrops.clear()
     }
+
+    /** Frames a hand needs, and the sharpness a frame needs (Laplacian variance of the
+     * enlarged 224×224 crop; enlarging a ~100 px palm smooths it, so this is low). */
+    private val needFrames = 8
+    private val minSharpness = 8.0
 
     private fun lockExposure(lock: Boolean) {
         val cam = camera ?: return
@@ -304,14 +313,13 @@ class CaptureSession(
 
     private fun neutral(tUs: Long, rgb: ByteArray, w: Int, h: Int, pts: List<ImageMath.P>, handed: String, mp: com.google.mediapipe.framework.image.MPImage) {
         val target = wantHands.firstOrNull() ?: return
-        if (mode == "enroll" && handed.isNotEmpty() && handed != target) { guide("other_hand"); return }
+        if (mode == "enroll" && handed.isNotEmpty() && handed == firstLabel) { guide("other_hand"); return }
         val widthPx = kotlin.math.hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y)
-        if (widthPx < 0.12 * min(w, h)) { guide("move_closer"); return }
-        if (widthPx > 0.45 * min(w, h)) { guide("move_back"); return }
-        // Palm facing the camera: the wrist→index×wrist→pinky normal flips with the back of the hand.
-        val cross = (pts[5].x - pts[0].x) * (pts[17].y - pts[0].y) - (pts[5].y - pts[0].y) * (pts[17].x - pts[0].x)
-        val palmToCamera = if (handed == "left") cross < 0 else cross > 0
-        if (handed.isNotEmpty() && !palmToCamera) { guide("show_palm"); return }
+        if (widthPx < 0.07 * min(w, h)) { guide("move_closer"); return }
+        if (widthPx > 0.6 * min(w, h)) { guide("move_back"); return }
+        // No palm-versus-back check: it depended on MediaPipe's left/right label, and a wrong
+        // label refused every real palm. The guide asks for the palm; a back of a hand just
+        // doesn't match later.
         val quad = ImageMath.palmQuad(pts)
         val g = gray(rgb, w, h)
         val crop = ImageMath.warpGray(g, w, h, quad, ImageMath.ROI) ?: return
@@ -319,7 +327,7 @@ class CaptureSession(
         if (level < 40) { guide("too_dark"); return }
         if (ImageMath.saturatedFraction(crop) > 0.08) { guide("too_bright"); return }
         val sharp = ImageMath.laplacianVariance(crop, ImageMath.ROI, ImageMath.ROI)
-        if (sharp < 25.0) { guide("hold_still"); return }
+        if (sharp < minSharpness) { guide("hold_still"); return }
         guide("ok")
         lastQuad = quad
         good.add(sharp to palm.embed(crop))
@@ -329,12 +337,15 @@ class CaptureSession(
         if (mode == "pay" && facing == "front" && neutralCrops.size < 2) {
             ImageMath.warpRgb(rgb, w, h, quad, ImageMath.FLASH)?.let { neutralCrops.add(b64(it)) }
         }
-        if (good.size < 8) return
-        val best = good.sortedByDescending { it.first }.take(8).map { it.second }
-        palmsDone.add(mapOf("hand" to (if (handed.isNotEmpty()) handed else target), "embedding" to b64(F16.encode(Stub.average(best)))))
+        post(mapOf("type" to "progress", "hand" to target, "good" to good.size, "need" to needFrames))
+        if (good.size < needFrames) return
+        if (firstLabel == null && handed.isNotEmpty()) firstLabel = handed
+        val best = good.sortedByDescending { it.first }.take(needFrames).map { it.second }
+        // Labelled by the order the customer was asked for (left, then right).
+        palmsDone.add(mapOf("hand" to target, "embedding" to b64(F16.encode(Stub.average(best)))))
         if (samples) {
-            val crops = goodCrops.sortedByDescending { it.first }.take(8).map { b64(it.second) }
-            sampleHands.add(mapOf("hand" to (if (handed.isNotEmpty()) handed else target), "crops" to crops))
+            val crops = goodCrops.sortedByDescending { it.first }.take(needFrames).map { b64(it.second) }
+            sampleHands.add(mapOf("hand" to target, "crops" to crops))
             goodCrops.clear()
         }
         good.clear()
