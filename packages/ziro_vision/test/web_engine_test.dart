@@ -136,6 +136,24 @@ void main() {
       expect(cap.samples, isNull);
     });
 
+    test('pay from the back camera: no flash, captured straight away', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'camera': 'back', 'colours': List.filled(6, '#FF0000'), 'timeout_ms': 30000});
+      final lm = hand(right: true);
+      final handed = facing(lm, 'right') ? 'right' : 'left';
+      for (var i = 0; i < 8; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
+      }
+      expect(events.any((m) => m['type'] == 'ready_for_flash'), isFalse);
+      final cap = CapturedEvent.fromMap(events.lastWhere((m) => m['type'] == 'captured'));
+      expect(cap.flash, isNull);
+      expect(cap.palms, hasLength(1));
+      expect(e.active, isFalse);
+    });
+
     test('times out', () {
       final events = <Map<String, Object?>>[];
       var clock = 0;
