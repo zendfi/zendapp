@@ -222,9 +222,10 @@ class Hpke {
     required List<int> plaintext,
     List<int>? ephemeralSecretForTest,
   }) async {
-    final skE =
-        ephemeralSecretForTest ??
-        await (await _x25519.newKeyPair()).extractPrivateKeyBytes();
+    // A plain copy: the `cryptography` package returns its own SensitiveBytes, which can't
+    // be written to (wiping it threw and broke every seal).
+    final skE = ephemeralSecretForTest ??
+        Uint8List.fromList(await (await _x25519.newKeyPair()).extractPrivateKeyBytes());
     final (shared, enc) = await encapWith(recipientPublicKey, skE);
     final ctx = await keySchedule(shared, info);
     final ct = await aeadSeal(ctx, aad, plaintext);

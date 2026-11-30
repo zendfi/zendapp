@@ -80,9 +80,13 @@ Future<Uint8List> zSha256(List<int> data) async =>
     Uint8List.fromList((await Sha256().hash(data)).bytes);
 
 /// Zeroes a buffer that held something sensitive (a PIN, an embedding).
+/// Best effort: a buffer that can't be written to (an unmodifiable view, the `cryptography`
+/// package's SensitiveBytes) is left as is rather than failing the operation.
 void zWipe(List<int>? b) {
   if (b == null) return;
-  for (var i = 0; i < b.length; i++) {
-    b[i] = 0;
-  }
+  try {
+    for (var i = 0; i < b.length; i++) {
+      b[i] = 0;
+    }
+  } catch (_) {}
 }
