@@ -52,6 +52,9 @@ class ZiroService {
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 8),
+      // A scan with its flash clip is about 1.5 MB. Without a send timeout a stalled upload
+      // never fails (receiveTimeout only starts once the body is sent) and the till spins.
+      sendTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 15),
       contentType: 'application/json',
       validateStatus: (_) => true,

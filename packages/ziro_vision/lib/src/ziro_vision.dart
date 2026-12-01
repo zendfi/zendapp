@@ -101,6 +101,76 @@ class PreviewInfo {
       quarterTurns.isOdd ? height / width : width / height;
 }
 
+/// One subscription to the platform event channel, shared by every [ZiroVision] on it, plus
+/// the capture watchdog.
+///
+/// A Flutter event channel delivers to one listener only: each `receiveBroadcastStream()`
+/// that starts listening replaces the previous one's handler, and the earlier stream goes
+/// silent without an error. With a stream per [ZiroVision], opening a second Ziro screen
+/// left the first one's capture waiting forever.
+class _EventHub {
+  _EventHub(this._source);
+
+  final Stream<dynamic> Function() _source;
+  final _out = StreamController<ZiroVisionEvent>.broadcast();
+  StreamSubscription<dynamic>? _in;
+  Timer? _watchdog;
+
+  /// Bumped by every start and stop, so a start that finishes after a stop doesn't arm.
+  int run = 0;
+
+  /// Set when the watchdog gave up on a capture: its late events are dropped until the next
+  /// capture starts, so a screen that already showed the timeout doesn't jump back into it.
+  bool expired = false;
+
+  Stream<ZiroVisionEvent> get stream {
+    _in ??= _source().listen(_onRaw, onError: _onError);
+    return _out.stream;
+  }
+
+  void _onRaw(dynamic raw) {
+    final ZiroVisionEvent? e;
+    try {
+      e = ZiroVisionEvent.fromMap(raw);
+    } on Object {
+      // A malformed event used to surface as an unhandled stream error and the screen
+      // never left the palm step.
+      add(const ErrorEvent(ErrorCode.modelFailed, rawCode: 'model_failed'));
+      return;
+    }
+    if (e != null) add(e);
+  }
+
+  void _onError(Object error, StackTrace _) {
+    final code = error is PlatformException ? error.code : '';
+    add(ErrorEvent(ErrorCode.parse(code), rawCode: code));
+  }
+
+  void add(ZiroVisionEvent e) {
+    if (expired) return;
+    if (e is CapturedEvent || e is ErrorEvent) disarm();
+    _out.add(e);
+  }
+
+  /// Native code only checks the capture deadline when a frame arrives, so a camera that
+  /// stops delivering frames (or a stuck analysis thread) never times out there. This timer
+  /// doesn't depend on frames.
+  void arm(Duration limit, Future<void> Function() stop) {
+    _watchdog?.cancel();
+    _watchdog = Timer(limit, () {
+      _watchdog = null;
+      add(const ErrorEvent(ErrorCode.timeout, rawCode: 'timeout'));
+      expired = true;
+      stop().catchError((Object _) {});
+    });
+  }
+
+  void disarm() {
+    _watchdog?.cancel();
+    _watchdog = null;
+  }
+}
+
 /// Dart side of the `ziro_vision` plugin (contracts.md §6).
 ///
 /// Raw camera frames never cross this channel; only templates, small flash
@@ -108,14 +178,26 @@ class PreviewInfo {
 class ZiroVision {
   ZiroVision({MethodChannel? methodChannel, EventChannel? eventChannel})
       : _method = methodChannel ?? const MethodChannel(methodChannelName),
-        _events = eventChannel ?? const EventChannel(eventChannelName);
+        _hub = eventChannel == null ? _defaultHub : _EventHub(eventChannel.receiveBroadcastStream);
 
   static const String methodChannelName = 'zend/ziro_vision';
   static const String eventChannelName = 'zend/ziro_vision/events';
 
+  /// Native capture timeout when [startCapture] isn't given one (CaptureSession.kt, iOS).
+  static const Duration defaultCaptureTimeout = Duration(seconds: 30);
+
+  /// How long past the capture timeout the Dart watchdog waits for native code to report.
+  static const Duration watchdogGrace = Duration(seconds: 5);
+
+  /// How long [integrityToken] waits for Play Integrity or App Attest.
+  static const Duration integrityTimeout = Duration(seconds: 20);
+
+  static final _EventHub _defaultHub = _EventHub(
+    () => kIsWeb ? _webBackend!.events : const EventChannel(eventChannelName).receiveBroadcastStream(),
+  );
+
   final MethodChannel _method;
-  final EventChannel _events;
-  Stream<ZiroVisionEvent>? _stream;
+  final _EventHub _hub;
 
   CameraFacing _facing = CameraFacing.front;
 
@@ -134,20 +216,12 @@ class ZiroVision {
   /// The web backend's preview widget (an HTML <video>); used by [ZiroPreview].
   Widget webPreview() => _web.preview();
 
-  /// Typed events. Unknown event types are dropped. Platform stream errors
-  /// are delivered as [ErrorEvent] with [ErrorCode.unknown] or the code given.
-  Stream<ZiroVisionEvent> get events => _stream ??= (kIsWeb ? _web.events : _events.receiveBroadcastStream())
-      .transform(StreamTransformer<dynamic, ZiroVisionEvent>.fromHandlers(
-        handleData: (raw, sink) {
-          final e = ZiroVisionEvent.fromMap(raw);
-          if (e != null) sink.add(e);
-        },
-        handleError: (error, stack, sink) {
-          final code = error is PlatformException ? error.code : '';
-          sink.add(ErrorEvent(ErrorCode.parse(code), rawCode: code));
-        },
-      ))
-      .asBroadcastStream();
+  /// Typed events, shared by every [ZiroVision] on the default channel. Unknown event types
+  /// are dropped. Platform stream errors are delivered as [ErrorEvent] with
+  /// [ErrorCode.unknown] or the code given; a malformed event as [ErrorCode.modelFailed].
+  /// A capture that reports nothing by its timeout (plus [watchdogGrace]) gets an
+  /// [ErrorCode.timeout] event and is stopped.
+  Stream<ZiroVisionEvent> get events => _hub.stream;
 
   /// Loads and warms models. Throws [PlatformException] with code
   /// `model_failed` when a required model is missing or invalid.
@@ -170,7 +244,7 @@ class ZiroVision {
     int colourMs = 120,
     Duration? timeout,
     bool samples = false,
-  }) {
+  }) async {
     for (final c in colours) {
       if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(c)) {
         throw ArgumentError.value(c, 'colours', 'must be #RRGGBB');
@@ -187,8 +261,19 @@ class ZiroVision {
       // Only the consented palm study asks for the raw crops ([CapturedEvent.samples]).
       if (samples) 'samples': true,
     };
-    if (kIsWeb) return _web.startCapture(args);
-    return _method.invokeMethod<void>('startCapture', args);
+    // Subscribe before native code can emit, so no early event is lost.
+    _hub.stream;
+    _hub.disarm();
+    _hub.expired = false;
+    final run = ++_hub.run;
+    if (kIsWeb) {
+      await _web.startCapture(args);
+    } else {
+      await _method.invokeMethod<void>('startCapture', args);
+    }
+    // Armed once the capture has started: the web backend loads its models first, and the
+    // native deadline starts when the capture does. Not if it was stopped meanwhile.
+    if (run == _hub.run) _hub.arm((timeout ?? defaultCaptureTimeout) + watchdogGrace, stopCapture);
   }
 
   /// Call right after painting colour [index] (`-1` = neutral white).
@@ -197,7 +282,11 @@ class ZiroVision {
     await _method.invokeMethod<void>('flashShown', {'index': index});
   }
 
-  Future<void> stopCapture() => kIsWeb ? _web.stopCapture() : _method.invokeMethod<void>('stopCapture');
+  Future<void> stopCapture() {
+    _hub.run++;
+    _hub.disarm();
+    return kIsWeb ? _web.stopCapture() : _method.invokeMethod<void>('stopCapture');
+  }
 
   /// Maker and model, e.g. "TECNO KJ5" or "Apple iPhone14,7". Used by the
   /// palm study to record which phone took a session.
@@ -250,12 +339,17 @@ class ZiroVision {
   }
 
   /// Per-charge integrity over [requestHash] = sha256(challenge_id ‖ nonce).
+  /// Throws [PlatformException] `integrity_failed` if no token comes within
+  /// [integrityTimeout] (Play Integrity and App Attest have no timeout of their own).
   Future<IntegrityResult> integrityToken({required Uint8List requestHash}) async {
     // A browser has no integrity service; the enclave asks for the PIN instead.
     if (kIsWeb) return const IntegrityResult();
     final r = await _method.invokeMapMethod<String, Object?>('integrityToken', {
       'request_hash': base64.encode(requestHash),
-    });
+    }).timeout(
+      integrityTimeout,
+      onTimeout: () => throw PlatformException(code: 'integrity_failed', message: 'timeout'),
+    );
     return IntegrityResult(
       token: r?['token'] as String?,
       assertion: r?['assertion'] as String?,

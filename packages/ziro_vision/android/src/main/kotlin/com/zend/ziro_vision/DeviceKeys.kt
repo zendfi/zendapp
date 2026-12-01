@@ -95,10 +95,23 @@ class DeviceKeys(private val ctx: Context) {
     /** Warm the provider when Ziro opens so the token is quick at Charge. */
     suspend fun prepareIntegrity() { runCatching { tokenProvider() } }
 
-    /** requestHash = base64url, no padding, of the 32-byte hash. */
+    /**
+     * requestHash = base64url, no padding, of the 32-byte hash. A provider goes stale after a
+     * while (Play reports INTEGRITY_TOKEN_PROVIDER_INVALID); on any failure the cached one is
+     * dropped and a fresh one is tried once, so one bad provider doesn't fail every scan until
+     * the app restarts.
+     */
     suspend fun integrityToken(requestHash: ByteArray): String {
-        val p = tokenProvider()
         val hash = Base64.encodeToString(requestHash, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        return try {
+            requestToken(tokenProvider(), hash)
+        } catch (e: Exception) {
+            provider = null
+            requestToken(tokenProvider(), hash)
+        }
+    }
+
+    private suspend fun requestToken(p: StandardIntegrityManager.StandardIntegrityTokenProvider, hash: String): String {
         val req = StandardIntegrityManager.StandardIntegrityTokenRequest.builder().setRequestHash(hash).build()
         return suspendCancellableCoroutine { c ->
             p.request(req)
