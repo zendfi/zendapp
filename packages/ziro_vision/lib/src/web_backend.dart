@@ -113,9 +113,15 @@ class ZiroWebBackend {
   }
 
   Future<void> startCapture(Map<String, Object?> args) async {
-    final s = await _load();
-    await s.prepare().toDart;
-    final size = await s.openCamera(((args['camera'] as String?) ?? _facing).toJS).toDart;
+    final _Shim s;
+    final _Size size;
+    try {
+      s = await _load();
+      await s.prepare().toDart;
+      size = await s.openCamera(((args['camera'] as String?) ?? _facing).toJS).toDart;
+    } catch (e) {
+      throw _err(e, 'camera_failed');
+    }
     _facing = size.facing.toDart;
     // The engine must know the camera really open (no flash or face from the back camera).
     _engine.start({...args, 'camera': _facing});

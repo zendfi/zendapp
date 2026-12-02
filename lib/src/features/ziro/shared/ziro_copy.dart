@@ -2,6 +2,8 @@
 /// workspace rule `user-facing-language`.
 library;
 
+import 'package:flutter/services.dart' show PlatformException;
+
 import '../../../models/api_exceptions.dart';
 
 abstract final class ZiroCopy {
@@ -52,6 +54,7 @@ String ziroGuideCopy(String code) => switch (code) {
 String ziroCameraErrorCopy(String code) => switch (code) {
   'camera_denied' => 'Zend needs the camera to read palms. Allow it in Settings.',
   'timeout' => "We couldn't read a palm in time. Try again.",
+  'camera_failed' => "The camera didn't start. Close other apps or tabs using it, then try again.",
   _ => ZiroCopy.failed,
 };
 
@@ -89,6 +92,7 @@ class ZiroSafetyStop extends ZiroException {
 /// their `message` for people (contracts §0), so it is shown when present.
 String ziroErrorText(Object e) {
   if (e is ZiroException) return e.message;
+  if (e is PlatformException) return ziroCameraErrorCopy(e.code);
   if (e is ApiException) {
     if (e.statusCode < 500 && e.rawMessage.trim().isNotEmpty) {
       return e.rawMessage.trim();

@@ -20,21 +20,27 @@ let canvas = null;
 let ctx = null;
 let lastTs = 0;
 
-export async function prepare() {
-  if (landmarker) return true;
-  const fileset = await FilesetResolver.forVisionTasks(BASE + 'vendor/wasm');
-  const make = (delegate) =>
-    HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: BASE + 'vendor/hand_landmarker.task', delegate },
-      runningMode: 'VIDEO',
-      numHands: 1,
-    });
-  try {
-    landmarker = await make('GPU');
-  } catch (_) {
-    landmarker = await make('CPU');
-  }
-  return true;
+let preparing = null;
+
+export function prepare() {
+  if (landmarker) return Promise.resolve(true);
+  // Concurrent callers share one load (two loads meant two models on the GPU).
+  preparing ??= (async () => {
+    const fileset = await FilesetResolver.forVisionTasks(BASE + 'vendor/wasm');
+    const make = (delegate) =>
+      HandLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: BASE + 'vendor/hand_landmarker.task', delegate },
+        runningMode: 'VIDEO',
+        numHands: 1,
+      });
+    try {
+      landmarker = await make('GPU');
+    } catch (_) {
+      landmarker = await make('CPU');
+    }
+    return true;
+  })().finally(() => { preparing = null; });
+  return preparing;
 }
 
 /** The <video> element shown by the preview. Created once and reused. */
@@ -55,13 +61,27 @@ export function videoElement() {
  * {width, height, facing} or rejects with 'camera_denied' / 'camera_failed'. A device with one
  * camera (most laptops) opens that one whatever is asked; `facing` says which it really is.
  */
-export async function openCamera(want = 'front') {
+// Opens run one at a time. The screens and the preview widget both open the camera when a
+// capture starts; two getUserMedia calls in flight used to leave one stream running that
+// nothing tracked or stopped. On a phone that orphan keeps the back camera busy, so the next
+// front-camera open never delivered a frame.
+let opening = Promise.resolve();
+const FIRST_FRAME_MS = 8000;
+
+export function openCamera(want = 'front') {
+  const run = opening.then(() => openCameraNow(want));
+  opening = run.catch(() => {});
+  return run;
+}
+
+async function openCameraNow(want) {
   const v = videoElement();
-  if (stream && streamWant !== want) closeCamera();
+  if (stream && (streamWant !== want || !stream.getVideoTracks().some((t) => t.readyState === 'live'))) closeCamera();
   if (!stream) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('camera_failed');
+    let s;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      s = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: { ideal: want === 'back' ? 'environment' : 'user' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
       });
@@ -69,17 +89,27 @@ export async function openCamera(want = 'front') {
       const name = e && e.name;
       throw new Error(name === 'NotAllowedError' || name === 'SecurityError' ? 'camera_denied' : 'camera_failed');
     }
+    stream = s;
     v.srcObject = stream;
-    const s = stream.getVideoTracks()[0]?.getSettings?.() || {};
+    const st = stream.getVideoTracks()[0]?.getSettings?.() || {};
     // Browsers that don't report facingMode (desktop webcams) have a front-style camera.
-    streamFacing = s.facingMode === 'environment' ? 'back' : 'front';
+    streamFacing = st.facingMode === 'environment' ? 'back' : 'front';
     streamWant = want;
   }
   // Selfie (mirrored) view for the front camera only. Analysis frames are always mirrored.
   v.style.transform = streamFacing === 'front' ? 'scaleX(-1)' : 'none';
   await v.play().catch(() => {});
   if (!v.videoWidth) {
-    await new Promise((res) => v.addEventListener('loadedmetadata', res, { once: true }));
+    // A camera that opens but never sends a frame (held by another tab or app) used to hang
+    // here forever, before the capture watchdog had started. Fail instead.
+    const ok = await new Promise((res) => {
+      const t = setTimeout(() => res(false), FIRST_FRAME_MS);
+      v.addEventListener('loadedmetadata', () => { clearTimeout(t); res(true); }, { once: true });
+    });
+    if (!ok || !v.videoWidth) {
+      closeCamera();
+      throw new Error('camera_failed');
+    }
   }
   return { width: v.videoWidth, height: v.videoHeight, facing: streamFacing };
 }
