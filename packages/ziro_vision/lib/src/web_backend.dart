@@ -19,6 +19,8 @@ const _viewType = 'zend-ziro-preview';
 
 extension type _Shim(JSObject _) implements JSObject {
   external JSPromise<JSBoolean> prepare();
+  external JSPromise<JSString?> prepareEmbedder();
+  external JSPromise<JSFloat32Array> embed(JSUint8Array crop);
   external web.HTMLVideoElement videoElement();
   external JSPromise<_Size> openCamera(JSString facing);
   external void closeCamera();
@@ -77,7 +79,14 @@ class ZiroWebBackend {
       final s = await _load();
       await s.prepare().toDart;
       _engine.prepare();
-      return {'model_version': CaptureEngine.palmVersion, 'face_model_version': null};
+      // The real palm model if it's deployed; otherwise the stub. A model that fails its
+      // hash check throws (model_failed) rather than quietly falling back.
+      final version = (await s.prepareEmbedder().toDart)?.toDart;
+      if (version != null) {
+        // About 0.5–2 s a crop in a browser, so the 3 sharpest per hand (phones use 8).
+        _engine.useModel((crop) async => (await s.embed(crop.toJS).toDart).toDart, version, crops: 3);
+      }
+      return {'model_version': _engine.palmVersion, 'face_model_version': null};
     } catch (e) {
       throw _err(e, 'model_failed');
     }
@@ -117,7 +126,7 @@ class ZiroWebBackend {
     final _Size size;
     try {
       s = await _load();
-      await s.prepare().toDart;
+      await prepare();
       size = await s.openCamera(((args['camera'] as String?) ?? _facing).toJS).toDart;
     } catch (e) {
       throw _err(e, 'camera_failed');

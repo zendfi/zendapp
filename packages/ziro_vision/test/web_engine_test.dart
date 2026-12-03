@@ -107,6 +107,58 @@ void main() {
       expect(base64.decode(parsed.geometry).length, 48);
     });
 
+    test('enroll with a real model: embeds the kept crops after each hand, reports its version', () async {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      var calls = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.useModel((crop) async {
+        calls++;
+        expect(crop.length, 224 * 224);
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        final v = Float32List(256);
+        v[calls % 256] = 1;
+        return v;
+      }, 'palm-1');
+      e.start({'mode': 'enroll', 'hands': ['left', 'right'], 'timeout_ms': 60000});
+      for (final handed in ['left', 'right']) {
+        final lm = facing(hand(right: true), handed) ? hand(right: true) : hand(right: false);
+        for (var i = 0; i < 8; i++) {
+          clock += 66;
+          e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
+        }
+        // Frames arriving while the model runs are ignored.
+        e.onFrame(EngineFrame(rgba: frame(99), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
+        final want = handed == 'left' ? 1 : 2;
+        for (var k = 0; k < 500 && events.where((m) => m['type'] == 'hand_done').length < want; k++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+      expect(calls, 16);
+      final parsed = CapturedEvent.fromMap(events.lastWhere((m) => m['type'] == 'captured'));
+      expect(parsed.modelVersion, 'palm-1');
+      expect(parsed.palms.map((p) => p.hand), [Hand.left, Hand.right]);
+    });
+
+    test('a capture stopped while the model runs reports nothing', () async {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.useModel((crop) async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return Float32List(256)..[0] = 1;
+      }, 'palm-1');
+      e.start({'mode': 'enroll', 'hands': ['left'], 'timeout_ms': 60000});
+      final lm = facing(hand(right: true), 'left') ? hand(right: true) : hand(right: false);
+      for (var i = 0; i < 8; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: 'left'));
+      }
+      e.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(events.where((m) => m['type'] == 'captured' || m['type'] == 'hand_done'), isEmpty);
+    });
+
     test('pay: ready_for_flash, then a flash payload with frames after the neutral', () {
       final events = <Map<String, Object?>>[];
       var clock = 0;

@@ -1,0 +1,51 @@
+{
+  "model_version": "palm-1",
+  "input": [
+    224,
+    224,
+    1
+  ],
+  "output": 256,
+  "sha256": "30dedcd14980b5ad1c5aad5f76a61bbb45e89df4f70312c9e3cfdd0b55ead0a3",
+  "onnx_sha256": "5d67ac06dae337b974d3dce5a7f974650236a50e177cbba6cddd93821e8cff61",
+  "shipped": false,
+  "training": {
+    "checkpoint_sha256": "f9ed9afaf54657dd1d6424c44f324a99c98961f85dfb28ece425deaeb0a429b2",
+    "stage": "finetune",
+    "datasets": [
+      {
+        "name": "synthetic-bezier",
+        "use": "production",
+        "shipped": true
+      },
+      {
+        "name": "smpd-sapienza",
+        "use": "development",
+        "shipped": false
+      },
+      {
+        "name": "11k-hands",
+        "use": "development",
+        "shipped": false
+      }
+    ],
+    "parents": [
+      {
+        "role": "init",
+        "sha256": "ede63fe4860ff629584e29103f71e78fbf2ea88b7cd69359728a12911671cf2c",
+        "datasets": [
+          "synthetic-bezier",
+          "smpd-sapienza",
+          "11k-hands"
+        ],
+        "lineage_shipped": false
+      }
+    ],
+    "study_participants": 0
+  },
+  "parity": {
+    "crops": 48,
+    "worst_cosine": 0.9999998807907104,
+    "worst_cosine_onnx": 0.9999998807907104
+  }
+}

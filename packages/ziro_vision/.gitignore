@@ -11,3 +11,5 @@ android/build/
 # Model binaries are fetched separately (README "Model assets").
 assets/models/*.task
 assets/models/*.tflite
+# Our own palm model is committed (pinned in tool/fetch_ziro_assets.sh).
+!assets/models/palm_embedding.tflite

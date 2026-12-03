@@ -42,8 +42,30 @@ class CaptureEngine {
   final void Function(Map<String, Object?>) emit;
   final int Function() nowMs;
 
-  static const palmVersion = 'palm-0';
+  /// The stub's version; [palmVersion] is the model actually in use.
+  static const stubVersion = 'palm-0';
   Float32List? _palmMatrix;
+
+  /// A real palm model (the web runs it with onnxruntime-web): takes a CLAHE'd 224×224 crop,
+  /// returns a unit 256-D embedding. Null: the stub.
+  Future<Float32List> Function(Uint8List claheCrop)? _embedder;
+  String _modelVersion = stubVersion;
+  String get palmVersion => _modelVersion;
+
+  /// Crops averaged per hand with a real model (the stub always averages 8).
+  int _modelCrops = 8;
+
+  /// Set once the model has loaded. Pass null to go back to the stub. [crops]: how many of a
+  /// hand's sharpest crops to embed (fewer is faster where the model runs slowly).
+  void useModel(Future<Float32List> Function(Uint8List claheCrop)? embedder, String version, {int crops = 8}) {
+    _embedder = embedder;
+    _modelVersion = embedder == null ? stubVersion : version;
+    _modelCrops = crops.clamp(1, needFrames);
+  }
+
+  /// Bumped by start and stop, so an embedding that finishes after a stop is dropped.
+  int _run = 0;
+  bool _embedding = false;
 
   _Phase _phase = _Phase.idle;
   String _mode = 'pay';
@@ -53,7 +75,8 @@ class CaptureEngine {
   int _deadlineMs = 0;
   bool _samples = false;
   String _camera = 'front';
-  final _good = <(double, Float32List)>[];
+  /// (sharpness, stub embedding or null, raw crop) per accepted frame.
+  final _good = <(double, Float32List?, Uint8List)>[];
   final _goodCrops = <(double, Uint8List)>[];
   final _geometry = <Float64List>[];
   final _palmsDone = <Map<String, String>>[];
@@ -86,6 +109,8 @@ class CaptureEngine {
     _deadlineMs = nowMs() + ((a['timeout_ms'] as num?)?.toInt() ?? 30000);
     _samples = a['samples'] == true;
     _camera = a['camera'] == 'back' ? 'back' : 'front';
+    _run++;
+    _embedding = false;
     _reset();
     _palmsDone.clear();
     _firstLabel = null;
@@ -98,6 +123,8 @@ class CaptureEngine {
   }
 
   void stop() {
+    _run++;
+    _embedding = false;
     _phase = _Phase.idle;
     _reset();
   }
@@ -124,7 +151,7 @@ class CaptureEngine {
   }
 
   void onFrame(EngineFrame f) {
-    if (!active) return;
+    if (!active || _embedding) return;
     if (nowMs() > _deadlineMs) {
       _phase = _Phase.idle;
       emit({'type': 'error', 'code': 'timeout'});
@@ -167,7 +194,8 @@ class CaptureEngine {
     if (sharp < minSharpness) return _guide('hold_still');
     _guide('ok');
     _lastQuad = quad;
-    _good.add((sharp, ref.palmStubEmbedding(crop, _palmMatrix!)));
+    // The stub is cheap enough per frame; a real model only runs on the frames kept.
+    _good.add((sharp, _embedder == null ? ref.palmStubEmbedding(crop, _palmMatrix!) : null, crop));
     if (_samples) _goodCrops.add((sharp, crop));
     _geometry.add(ref.handGeometry(pts));
     if (_mode == 'pay' && _camera == 'front' && _neutralCrops.length < 2) {
@@ -177,16 +205,44 @@ class CaptureEngine {
     emit({'type': 'progress', 'hand': target, 'good': _good.length, 'need': needFrames});
     if (_good.length < needFrames) return;
     if (_firstLabel == null && handed.isNotEmpty) _firstLabel = handed;
+    final ranked = ([..._good]..sort((a, b) => b.$1.compareTo(a.$1))).take(8).toList();
+    _good.clear();
+    final embed = _embedder;
+    if (embed == null) {
+      _handDone(target, [for (final r in ranked) r.$2!]);
+      return;
+    }
+    // Frames are ignored while the model runs (a few hundred ms in a browser).
+    _embedding = true;
+    final run = _run;
+    () async {
+      try {
+        final vs = <Float32List>[];
+        for (final r in ranked.take(_modelCrops)) {
+          vs.add(await embed(ref.clahe(r.$3)));
+          if (run != _run) return;
+        }
+        if (run != _run || _phase != _Phase.neutral) return;
+        _embedding = false;
+        _handDone(target, vs);
+      } catch (_) {
+        if (run != _run) return;
+        _embedding = false;
+        _phase = _Phase.idle;
+        emit({'type': 'error', 'code': 'model_failed'});
+      }
+    }();
+  }
+
+  void _handDone(String target, List<Float32List> best) {
     // Labelled by the order the customer was asked for (left, then right).
     final hand = target;
-    final best = ([..._good]..sort((a, b) => b.$1.compareTo(a.$1))).take(8).map((e) => e.$2).toList();
     _palmsDone.add({'hand': hand, 'embedding': F16.encodeBase64(ref.averageEmbeddings(best))});
     if (_samples) {
       final crops = ([..._goodCrops]..sort((a, b) => b.$1.compareTo(a.$1))).take(8).map((e) => base64.encode(e.$2)).toList();
       _sampleHands.add({'hand': hand, 'crops': crops});
       _goodCrops.clear();
     }
-    _good.clear();
     _wantHands.removeAt(0);
     if (_mode == 'enroll') {
       emit({'type': 'hand_done', 'hand': target});

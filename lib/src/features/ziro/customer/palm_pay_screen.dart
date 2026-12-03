@@ -186,6 +186,12 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
             onTap: _busy ? null : () => _open(PalmPayLimitsScreen(svc: _svc!, status: s, config: c)),
           ),
           ListTile(
+            title: const Text('Scan your palms again'),
+            subtitle: const Text('Do this after an app update so shops recognise you. Your PIN and limits stay.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : () => _open(PalmPayRescanScreen(svc: _svc!)),
+          ),
+          ListTile(
             title: const Text('Change Ziro PIN'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _busy ? null : () => _open(PalmPayPinChangeScreen(svc: _svc!)),
@@ -673,6 +679,95 @@ class _PalmPayLimitsScreenState extends State<PalmPayLimitsScreen> {
 }
 
 // ===================== PIN change =====================
+
+/// Replaces the palm scan (e.g. after a new palm model) and keeps the PIN and limits: the
+/// same record update as a PIN change, with palms instead of a PIN.
+class PalmPayRescanScreen extends StatefulWidget {
+  const PalmPayRescanScreen({super.key, required this.svc});
+  final ZiroService svc;
+
+  @override
+  State<PalmPayRescanScreen> createState() => _PalmPayRescanScreenState();
+}
+
+class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
+  ZiroEnrollStart? _start;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _begin();
+  }
+
+  Future<void> _begin() async {
+    try {
+      await ZendScope.of(context).zkLoginService.satisfyStepUp();
+      final s = await widget.svc.api.pinStart();
+      if (mounted) setState(() => _start = s);
+    } catch (e) {
+      if (mounted) setState(() => _error = ziroErrorText(e));
+    }
+  }
+
+  Future<void> _save(CapturedEvent cap) async {
+    final start = _start!;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final receipt = await widget.svc.sendRecord(start, {
+        'model_version': cap.modelVersion,
+        'palms': [for (final p in cap.palms) p.toJson()],
+        'geometry': cap.geometry,
+        'face': null,
+      }, update: true);
+      final tx = await widget.svc.api.commitmentPrepare(receipt);
+      final e = await widget.svc.expectation();
+      await widget.svc.signAndSubmit(tx, 'commitment', (b) => verifyZiroCommitment(b, expectation: e, commitment: zUnhex(receipt.commitmentHex)));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your palms are updated')));
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() {
+        _error = ziroErrorText(e);
+        _saving = false;
+        _start = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zt = ZendTheme.of(context);
+    Widget body;
+    if (_error != null) {
+      body = ZendErrorState(title: _error!, subtitle: '', onRetry: () {
+        setState(() => _error = null);
+        _begin();
+      });
+    } else if (_start == null || _saving) {
+      body = const Center(child: ZendLoader());
+    } else {
+      body = Padding(
+        padding: const EdgeInsets.all(16),
+        child: PalmCaptureView(svc: widget.svc, face: false, onCaptured: _save),
+      );
+    }
+    return Scaffold(
+      backgroundColor: zt.bgPrimary,
+      appBar: AppBar(
+        backgroundColor: zt.bgPrimary,
+        elevation: 0,
+        title: Text('Scan your palms again', style: TextStyle(color: zt.textPrimary)),
+        iconTheme: IconThemeData(color: zt.textPrimary),
+      ),
+      body: SafeArea(child: body),
+    );
+  }
+}
 
 class PalmPayPinChangeScreen extends StatefulWidget {
   const PalmPayPinChangeScreen({super.key, required this.svc});

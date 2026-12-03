@@ -43,6 +43,56 @@ export function prepare() {
   return preparing;
 }
 
+// ===== Palm model =====
+// The real palm embedder (models/palm_embedding.onnx), run by onnxruntime-web on WebAssembly,
+// single-threaded (the app isn't cross-origin isolated, so no SharedArrayBuffer). The file is
+// checked against the sha256 in models/palm_embedding.json before it's used. Without a model
+// the Dart stub ("palm-0") runs.
+
+let ortSession = null;
+let ortLoading = null;
+let ort = null;
+
+async function sha256Hex(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Loads the palm model. Resolves to its model_version, or null when there is none. */
+export function prepareEmbedder() {
+  if (ortSession) return Promise.resolve(ortSession.version);
+  ortLoading ??= (async () => {
+    const meta = await fetch(BASE + 'models/palm_embedding.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!meta || !meta.model_version || !meta.onnx_sha256) return null;
+    const res = await fetch(BASE + 'models/palm_embedding.onnx');
+    if (!res.ok) return null;
+    const bytes = await res.arrayBuffer();
+    if ((await sha256Hex(bytes)) !== meta.onnx_sha256) throw new Error('model_failed');
+    ort ??= await import('./vendor/ort/ort.wasm.min.mjs');
+    ort.env.wasm.wasmPaths = BASE + 'vendor/ort/';
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.proxy = false;
+    const session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    ortSession = { session, version: meta.model_version, input: session.inputNames[0], output: session.outputNames[0] };
+    return meta.model_version;
+  })().finally(() => { ortLoading = null; });
+  return ortLoading;
+}
+
+/** CLAHE'd 224×224 uint8 crop → unit 256-D Float32Array. */
+export async function embed(crop) {
+  if (!ortSession) throw new Error('model_failed');
+  const x = new Float32Array(224 * 224);
+  for (let i = 0; i < x.length; i++) x[i] = crop[i] / 255;
+  const out = await ortSession.session.run({ [ortSession.input]: new ort.Tensor('float32', x, [1, 224, 224, 1]) });
+  const v = Float32Array.from(out[ortSession.output].data);
+  let n = 0;
+  for (const f of v) n += f * f;
+  n = Math.sqrt(n) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= n;
+  return v;
+}
+
 /** The <video> element shown by the preview. Created once and reused. */
 export function videoElement() {
   if (!video) {

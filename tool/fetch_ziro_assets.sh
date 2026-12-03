@@ -3,7 +3,7 @@
 # committed and never loaded from a CDN at run time (the web CSP only allows 'self').
 #
 #   tool/fetch_ziro_assets.sh          # both
-#   tool/fetch_ziro_assets.sh web      # web/ziro/vendor/ (MediaPipe tasks-vision + model)
+#   tool/fetch_ziro_assets.sh web      # web/ziro/vendor/ (MediaPipe tasks-vision + model, onnxruntime-web)
 #   tool/fetch_ziro_assets.sh native   # packages/ziro_vision/assets/models/hand_landmarker.task
 #
 # Run before `flutter build` (web.yml and the Android/iOS release workflows do).
@@ -16,6 +16,14 @@ TV_URL="https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-${TV_V
 TV_SHA="469602650dab70256df387983ea44e85fa66020335bae85a54fa8fda062ca0a0"
 MODEL_URL="https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 MODEL_SHA="fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
+# Runs the palm model in the browser (web/ziro/models/palm_embedding.onnx).
+ORT_VERSION="1.22.0"
+ORT_URL="https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-${ORT_VERSION}.tgz"
+ORT_SHA="e293551f9d36d003e293d0f2937fee7b3dfdcef76d71d1449b55e2d4157c7aea"
+# Our palm model (ziro/ml, exported by scripts/export_job.sh) is committed; these pins catch a
+# truncated or swapped file before it ships. Update with the model.
+PALM_TFLITE_SHA="30dedcd14980b5ad1c5aad5f76a61bbb45e89df4f70312c9e3cfdd0b55ead0a3"
+PALM_ONNX_SHA="5d67ac06dae337b974d3dce5a7f974650236a50e177cbba6cddd93821e8cff61"
 
 what="${1:-all}"
 tmp="$(mktemp -d)"
@@ -34,7 +42,12 @@ fetch() { # url sha out
 model="$tmp/hand_landmarker.task"
 fetch "$MODEL_URL" "$MODEL_SHA" "$model"
 
+check() { # sha file
+  echo "$1  $2" | sha256sum -c --status || { echo "$2 doesn't match its pinned sha256" >&2; exit 1; }
+}
+
 if [[ "$what" == "all" || "$what" == "native" ]]; then
+  check "$PALM_TFLITE_SHA" packages/ziro_vision/assets/models/palm_embedding.tflite
   cp "$model" packages/ziro_vision/assets/models/hand_landmarker.task
   echo "native: packages/ziro_vision/assets/models/hand_landmarker.task"
 fi
@@ -48,5 +61,13 @@ if [[ "$what" == "all" || "$what" == "web" ]]; then
   cp "$tmp/package/wasm/vision_wasm_internal.js" "$tmp/package/wasm/vision_wasm_internal.wasm" "$out/wasm/"
   cp "$tmp/package/LICENSE" "$out/LICENSE" 2>/dev/null || true
   cp "$model" "$out/hand_landmarker.task"
+  check "$PALM_ONNX_SHA" web/ziro/models/palm_embedding.onnx
+  fetch "$ORT_URL" "$ORT_SHA" "$tmp/ort.tgz"
+  mkdir -p "$tmp/ort" "$out/ort"
+  tar xzf "$tmp/ort.tgz" -C "$tmp/ort"
+  for f in ort.wasm.min.mjs ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do
+    cp "$tmp/ort/package/dist/$f" "$out/ort/$f"
+  done
+  cp "$tmp/ort/package/LICENSE" "$out/ort/LICENSE" 2>/dev/null || true
   echo "web: $out (tasks-vision $TV_VERSION)"
 fi
