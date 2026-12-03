@@ -250,6 +250,7 @@ class ZiroSettled {
   String get feeLabel => raw['fee_label'] as String? ?? '';
   String get netLabel => raw['net_label'] as String? ?? '';
   String? get customerFirstName => raw['customer_first_name'] as String?;
+  String? get customerAvatarUrl => raw['customer_avatar_url'] as String?;
 }
 
 class ZiroMerchantPayment {

@@ -18,6 +18,7 @@ abstract final class ZiroCopy {
   static const notEnough = 'Not enough in your Zend for this.';
   static const paused = 'Palm pay is paused. Turn it back on in your Zend app.';
   static const paid = 'Paid';
+  static String thanks(String firstName) => 'Thanks, $firstName';
   static const nextCustomer = 'Next customer';
   static const notYou = 'Not you? Cancel';
   static const safetyStop =

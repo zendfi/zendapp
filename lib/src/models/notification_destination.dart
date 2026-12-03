@@ -93,6 +93,10 @@ sealed class NotificationDestination {
         }
         return const NotifActivityFeed();
 
+      // ── Palm pay ───────────────────────────────────────────────────────────
+      case 'ziro_payment':
+        return NotifPalmPay(paymentId: data['payment_id'] as String?);
+
       // ── Savings ────────────────────────────────────────────────────────────
       case 'goal_progress':
         return const NotifSavings();

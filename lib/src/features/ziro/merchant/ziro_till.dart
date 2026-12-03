@@ -423,10 +423,24 @@ class _ZiroTillState extends State<ZiroTill> {
         ]);
       case _Step.paid:
         final s = _settled!;
+        // Who paid: from the settled payment, else what the PIN screen showed.
+        final name = (s.customerFirstName?.isNotEmpty ?? false) ? s.customerFirstName! : _pinAsk?.display?.firstName;
+        final avatar = s.customerAvatarUrl ?? _pinAsk?.display?.avatarUrl;
         middle = Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.check_circle, color: Colors.greenAccent, size: 72),
+          if (name != null && name.isNotEmpty)
+            Stack(alignment: Alignment.bottomRight, children: [
+              CircleAvatar(
+                radius: 40,
+                backgroundImage: avatar != null ? NetworkImage(avatar) : null,
+                child: avatar == null ? Text(name.characters.first, style: const TextStyle(fontSize: 28)) : null,
+              ),
+              const CircleAvatar(radius: 14, backgroundColor: Colors.black, child: Icon(Icons.check_circle, color: Colors.greenAccent, size: 26)),
+            ])
+          else
+            const Icon(Icons.check_circle, color: Colors.greenAccent, size: 72),
           const SizedBox(height: 12),
           Text(ZiroCopy.paid, style: white.copyWith(fontSize: 32, fontWeight: FontWeight.w700)),
+          if (name != null && name.isNotEmpty) Text(ZiroCopy.thanks(name), style: white.copyWith(fontSize: 20)),
           Text('${s.amountLabel} · ${widget.merchant.businessName}', style: white.copyWith(fontSize: 18)),
           const SizedBox(height: 6),
           Text(ZiroCopy.zirofee(s.feeLabel), style: white.copyWith(color: Colors.white60)),
