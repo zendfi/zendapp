@@ -272,7 +272,7 @@ class _PreviewCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Your Zend! tag',
+                'Your @name',
                 style: TextStyle(
                   fontFamily: 'Geist',
                   fontSize: 13,

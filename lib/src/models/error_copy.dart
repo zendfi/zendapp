@@ -41,14 +41,14 @@ const _copy = <String, String>{
       'That amount is below the minimum for this bank. '
       r'Withdraw at least $0.50 to a Naira account, or $5 elsewhere.',
 
-  'ZENDTAG_CHANGE_LIMIT': "You've used both of your Zend tag changes.",
-  'ZENDTAG_CHANGE_TOO_SOON': 'You can change your Zend tag once a year.',
-  'ZENDTAG_UNCHANGED': 'That is already your Zend tag.',
+  'ZENDTAG_CHANGE_LIMIT': "You've used both of your @name changes.",
+  'ZENDTAG_CHANGE_TOO_SOON': 'You can change your @name once a year.',
+  'ZENDTAG_UNCHANGED': 'That is already your @name.',
   'INVALID_DETAILS': 'Check the details and try again.',
 
   // ── Recipient ────────────────────────────────────────────────────────
   'RECIPIENT_NOT_FOUND':
-      "We couldn't find anyone with that Zend tag. Check the spelling.",
+      "We couldn't find anyone with that @name. Check the spelling.",
   'SELF_TRANSFER': "You can't send money to yourself.",
   'CROSS_RAIL_RECIPIENT':
       "This person can't receive yet. Ask them to open Zend and finish "

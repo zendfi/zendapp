@@ -123,7 +123,7 @@ class ProfileScreen extends StatelessWidget {
                         // Share-my-handle QR (design revamp: give You real
                         // content). Reuses the Receive screen's QR card.
                         _Tile(
-                          label: 'Share my Zend tag',
+                          label: 'Share my @name',
                           onTap: () => pushZendSlide(
                             context,
                             ReceiveScreen(

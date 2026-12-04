@@ -207,7 +207,7 @@ class _ZendtagPromptSheetState extends State<_ZendtagPromptSheet> {
               ),
               const SizedBox(height: 24),
               Text(
-                widget.change ? 'Change your Zend tag' : 'Want a zendtag?',
+                widget.change ? 'Change your @name' : 'Want an @name?',
                 style: TextStyle(
                   fontFamily: 'Geist',
                   fontSize: 24,
@@ -220,9 +220,9 @@ class _ZendtagPromptSheetState extends State<_ZendtagPromptSheet> {
               Text(
                 widget.change
                     ? 'You can change it twice in total, a year apart. Your old '
-                          'tag still reaches you for 90 days, then retires. '
+                          '@name still reaches you for 90 days, then retires. '
                           'Nobody can ever take it.'
-                    : 'Pick a short handle so you can send and receive cash '
+                    : 'Pick a short @name so you can send and receive cash '
                           'without sharing your email.',
                 style: TextStyle(
                   fontSize: 14,
@@ -277,7 +277,7 @@ class _ZendtagPromptSheetState extends State<_ZendtagPromptSheet> {
               ] else if (_available == false) ...[
                 const SizedBox(height: 8),
                 const Text(
-                  'That handle is taken',
+                  'That @name is taken',
                   style: TextStyle(
                     fontFamily: 'Geist',
                     fontSize: 13,
@@ -287,7 +287,7 @@ class _ZendtagPromptSheetState extends State<_ZendtagPromptSheet> {
               ],
               const SizedBox(height: 20),
               PrimaryButton(
-                label: widget.change ? 'Change tag' : 'Claim handle',
+                label: widget.change ? 'Change @name' : 'Get my @name',
                 isLoading: _busy,
                 onPressed: tag.isEmpty || formatError != null ? null : _claim,
               ),

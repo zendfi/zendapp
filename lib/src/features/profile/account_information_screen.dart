@@ -138,7 +138,7 @@ class _AccountInformationScreenState extends State<AccountInformationScreen> {
     final changeHint = left == null
         ? null
         : left == 0
-        ? "You've used both Zend tag changes."
+        ? "You've used both @name changes."
         : nextAt != null
         ? 'You can change it again on ${formatDate(nextAt)}.'
         : '$left change${left == 1 ? '' : 's'} left.';
@@ -162,7 +162,7 @@ class _AccountInformationScreenState extends State<AccountInformationScreen> {
                       rows: [
                         _InfoRow(label: 'Full name', value: displayName),
                         _InfoRow(
-                          label: 'Zend tag',
+                          label: '@name',
                           value: zendtag,
                           action: placeholder
                               ? 'Choose'
@@ -197,7 +197,7 @@ class _AccountInformationScreenState extends State<AccountInformationScreen> {
                       Padding(
                         padding: const EdgeInsets.only(left: 4),
                         child: Text(
-                          'Your Zend tag is how people find and pay you.',
+                          'Your @name is how people find and pay you.',
                           style: ZendTextStyles.caption.copyWith(
                             color: zt.textSecondary,
                           ),
