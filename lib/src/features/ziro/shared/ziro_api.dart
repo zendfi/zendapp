@@ -118,13 +118,29 @@ class ZiroApi {
     required String currency,
     required String value,
     String? note,
+    String? customerTag,
   }) async => ZiroCharge(
     await _call('POST', '/charges', {
       'device_id': deviceId,
       'amount': {'currency': currency, 'value': value},
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      if (customerTag != null && customerTag.trim().isNotEmpty) 'customer_tag': customerTag.trim(),
     }),
   );
+
+  /// A sealed upload slot for a paid charge's palm images (study participants who share them).
+  Future<Map<String, dynamic>> contributeStart(String chargeId, {required String platform, required String deviceModel, required int sizeBytes}) =>
+      _call('POST', '/charges/${Uri.encodeComponent(chargeId)}/contribute', {
+        'platform': platform,
+        'device_model': deviceModel,
+        'size_bytes': sizeBytes,
+      });
+
+  Future<void> contributeDone(String chargeId) async {
+    await _call('POST', '/charges/${Uri.encodeComponent(chargeId)}/contribute/done');
+  }
+
+  Future<Map<String, dynamic>> studySetPaymentScans(bool on) => _call('POST', '/study/payment-scans', {'on': on});
 
   Future<void> cancelCharge(String chargeId) async {
     await _call('POST', '/charges/${Uri.encodeComponent(chargeId)}/cancel');

@@ -64,6 +64,10 @@ Uint8List buildStudyBundle({
   required String modelVersion,
   required CaptureSamples samples,
   StudyFlashClip? flash,
+  /// `self_serve` (a study session) or `payment` (images from a confirmed payment).
+  String source = 'self_serve',
+  /// Pad the JSON to this sealed size, so the slot size can be fixed before the bundle is built.
+  int? padTo,
 }) {
   if (!kStudyLighting.containsKey(lighting)) throw ArgumentError.value(lighting, 'lighting');
   if (skinTone != null && !kStudySkinTones.containsKey(skinTone)) throw ArgumentError.value(skinTone, 'skinTone');
@@ -85,6 +89,19 @@ Uint8List buildStudyBundle({
     // Only what the person agreed to is ever put in.
     'face': allowFace ? samples.face : const <String>[],
     'flash': allowFlash && flash != null ? flash.toJson() : null,
+    'source': source,
   };
-  return Uint8List.fromList(utf8.encode(jsonEncode(body)));
+  var bytes = utf8.encode(jsonEncode(body));
+  if (padTo != null) {
+    final want = padTo - 48; // studySealedSize overhead
+    if (bytes.length > want) throw ArgumentError('bundle larger than its slot');
+    body['pad'] = ' ' * (want - bytes.length - 10).clamp(0, 1 << 30);
+    bytes = utf8.encode(jsonEncode(body));
+    while (bytes.length < want) {
+      body['pad'] = '${body['pad']} ';
+      bytes = utf8.encode(jsonEncode(body));
+    }
+    if (bytes.length != want) throw ArgumentError('could not pad the bundle');
+  }
+  return Uint8List.fromList(bytes);
 }

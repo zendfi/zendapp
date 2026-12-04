@@ -135,6 +135,9 @@ class ZiroCharge {
   BigInt get amountBase => _big(raw['amount_base']);
   String get amountLabel => raw['amount_label'] as String? ?? '';
   ZiroEnclaveRef get enclave => ZiroEnclaveRef.fromJson(_map(raw['enclave']));
+
+  /// Set when the customer typed their Zend tag: the palm is checked against that person only.
+  String? get claimedUserId => raw['claimed_user_id'] as String?;
 }
 
 class ZiroChallenge {
@@ -251,6 +254,9 @@ class ZiroSettled {
   String get netLabel => raw['net_label'] as String? ?? '';
   String? get customerFirstName => raw['customer_first_name'] as String?;
   String? get customerAvatarUrl => raw['customer_avatar_url'] as String?;
+
+  /// The customer shares payment scans with the palm study ("Help improve palm pay").
+  bool get contribute => raw['contribute'] == true;
 }
 
 class ZiroMerchantPayment {

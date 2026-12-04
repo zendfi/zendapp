@@ -3,7 +3,10 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -12,14 +15,17 @@ import 'package:ziro_vision/ziro_vision.dart';
 import '../../../core/zend_format.dart' show DisplayCurrency;
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
+import '../shared/ziro_bytes.dart';
 import '../shared/ziro_camera.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
+import '../shared/ziro_hpke.dart';
 import '../shared/ziro_service.dart';
+import '../shared/ziro_study_bundle.dart';
 import 'ziro_activity.dart';
 
-enum _Step { amount, starting, palm, flash, checking, pin, settling, paid, notFound, failed }
+enum _Step { amount, tag, starting, palm, flash, checking, pin, settling, paid, notFound, failed }
 
 class ZiroTill extends StatefulWidget {
   const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config});
@@ -42,6 +48,10 @@ class _ZiroTillState extends State<ZiroTill> {
   ZiroChallenge? _challenge;
   ZiroPinRequired? _pinAsk;
   ZiroSettled? _settled;
+  /// The customer chose to type their Zend tag (1:1 check of both palms).
+  String? _tag;
+  final _tagCtl = TextEditingController();
+  CapturedEvent? _lastCapture;
   int _scans = 0;
   StreamSubscription<ZiroVisionEvent>? _sub;
   /// Back by default. Only the front camera can do the colour flash; with the back camera
@@ -65,6 +75,7 @@ class _ZiroTillState extends State<ZiroTill> {
   @override
   void dispose() {
     _sub?.cancel();
+    _tagCtl.dispose();
     _svc.vision.stopCapture().ignore();
     WakelockPlus.disable().ignore();
     super.dispose();
@@ -98,7 +109,7 @@ class _ZiroTillState extends State<ZiroTill> {
     setState(() => _step = _Step.starting);
     try {
       await WakelockPlus.enable();
-      final charge = await _svc.api.createCharge(deviceId: widget.device.deviceId, currency: _currency, value: _amount);
+      final charge = await _svc.api.createCharge(deviceId: widget.device.deviceId, currency: _currency, value: _amount, customerTag: _tag);
       final ch = await _svc.challenge(charge, widget.device, widget.merchant.payoutAddress);
       _charge = charge;
       _challenge = ch;
@@ -121,7 +132,18 @@ class _ZiroTillState extends State<ZiroTill> {
       _guide = ZiroCopy.holdPalm;
       _progress = 0;
     });
-    await _svc.vision.startCapture(mode: CaptureMode.pay, colours: ch.colours, colourMs: ch.colourMs, timeout: const Duration(seconds: 25));
+    // A tag check reads both palms (each must match), then the flash.
+    final tag = _tag != null;
+    await _svc.vision.startCapture(
+      mode: CaptureMode.pay,
+      colours: ch.colours,
+      colourMs: ch.colourMs,
+      allHands: tag,
+      // Crops stay on this phone unless the payer opted in to share them (core says so after
+      // the payment; they're then sealed to the study and the copies here are dropped).
+      samples: true,
+      timeout: Duration(seconds: tag ? 40 : 25),
+    );
   }
 
   /// Restarts the palm step on the other camera (same charge, same challenge).
@@ -149,6 +171,13 @@ class _ZiroTillState extends State<ZiroTill> {
           setState(() {
             _progress = fraction;
             _guide = 'Hold still…';
+          });
+        }
+      case HandDoneEvent():
+        if (_step == _Step.palm) {
+          setState(() {
+            _progress = 0;
+            _guide = ZiroCopy.bothPalms;
           });
         }
       case ReadyForFlashEvent():
@@ -187,6 +216,7 @@ class _ZiroTillState extends State<ZiroTill> {
   static Color _hex(String h) => Color(0xFF000000 | int.parse(h.substring(1), radix: 16));
 
   Future<void> _scan(CapturedEvent cap) async {
+    _lastCapture = cap;
     setState(() => _step = _Step.checking);
     _scans++;
     try {
@@ -208,7 +238,10 @@ class _ZiroTillState extends State<ZiroTill> {
           _step = _Step.pin;
         });
       case ZiroNotFound(:final retryAllowed):
-        if (retryAllowed && _scans < 2) {
+        if (_tag != null) {
+          // Same words whatever failed (wrong palm, no palm pay, on hold): nothing about the person.
+          _fail(ZiroCopy.tagNotFound);
+        } else if (retryAllowed && _scans < 2) {
           await _startCapture();
         } else {
           setState(() => _step = _Step.notFound);
@@ -245,10 +278,56 @@ class _ZiroTillState extends State<ZiroTill> {
         _settled = s;
         _step = _Step.paid;
       });
+      final cap = _lastCapture;
+      if (s.contribute && cap != null) _contribute(_charge!.chargeId, cap).ignore();
     } catch (e) {
       _fail(ziroErrorText(e));
     } finally {
       WakelockPlus.disable().ignore();
+    }
+  }
+
+  /// "Help improve palm pay": the customer opted in, so this payment's palm images go to their
+  /// palm study slot, sealed so only the study can read them. Best effort, after the sale.
+  Future<void> _contribute(String chargeId, CapturedEvent cap) async {
+    final samples = cap.samples;
+    if (samples == null || samples.palms.isEmpty) return;
+    try {
+      final platform = kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+      final device = await _svc.vision.deviceModel();
+      final probe = buildStudyBundle(
+        participantId: '-', consentVersion: '-', allowFace: false, allowFlash: false, capturedAt: DateTime.now(),
+        platform: platform, device: device, lighting: 'office', skinTone: null, modelVersion: cap.modelVersion, samples: samples,
+        source: 'payment',
+      );
+      final s = await _svc.api.contributeStart(chargeId, platform: platform, deviceModel: device, sizeBytes: studySealedSize(probe.length) + 128);
+      var plain = buildStudyBundle(
+        participantId: s['participant_id'] as String, consentVersion: s['consent_version'] as String,
+        allowFace: false, allowFlash: false, capturedAt: DateTime.now(), platform: platform, device: device,
+        lighting: 'office', skinTone: null, modelVersion: cap.modelVersion, samples: samples, source: 'payment',
+        padTo: studySealedSize(probe.length) + 128,
+      );
+      final sealed = await Hpke().seal(
+        recipientPublicKey: zB64(s['public_key'] as String),
+        info: zUtf8(s['info'] as String),
+        aad: zUtf8(s['aad'] as String),
+        plaintext: plain,
+      );
+      zWipe(plain);
+      plain = Uint8List(0);
+      final body = zCat([sealed.enc, sealed.ciphertext]);
+      final r = await Dio().put<void>(
+        s['upload_url'] as String,
+        data: body,
+        options: Options(
+          headers: {if (!kIsWeb) Headers.contentLengthHeader: body.length, Headers.contentTypeHeader: 'application/octet-stream'},
+          sendTimeout: const Duration(minutes: 2),
+          validateStatus: (_) => true,
+        ),
+      );
+      if ((r.statusCode ?? 0) ~/ 100 == 2) await _svc.api.contributeDone(chargeId);
+    } catch (_) {
+      // Never affects the sale; the slot expires.
     }
   }
 
@@ -282,6 +361,9 @@ class _ZiroTillState extends State<ZiroTill> {
       _pinAsk = null;
       _settled = null;
       _message = '';
+      _tag = null;
+      _lastCapture = null; // drops the palm crops
+      _tagCtl.clear();
     });
   }
 
@@ -293,7 +375,7 @@ class _ZiroTillState extends State<ZiroTill> {
     if (_step == _Step.flash) {
       return ColoredBox(color: _flash, child: const SizedBox.expand());
     }
-    final customerFacing = _step != _Step.amount;
+    final customerFacing = _step != _Step.amount && _step != _Step.tag;
     return Scaffold(
       backgroundColor: customerFacing ? Colors.black : zt.bgPrimary,
       appBar: customerFacing
@@ -312,7 +394,7 @@ class _ZiroTillState extends State<ZiroTill> {
                 ),
               ],
             ),
-      body: SafeArea(child: customerFacing ? _customer(context) : _amountView(context)),
+      body: SafeArea(child: customerFacing ? _customer(context) : (_step == _Step.tag ? _tagView(context) : _amountView(context))),
     );
   }
 
@@ -348,8 +430,54 @@ class _ZiroTillState extends State<ZiroTill> {
             label: ZiroCopy.charge(_amountShown),
             onPressed: (double.tryParse(_amount) ?? 0) > 0 ? _charge_ : null,
           ),
+          TextButton(
+            onPressed: (double.tryParse(_amount) ?? 0) > 0 ? () => setState(() => _step = _Step.tag) : null,
+            child: Text(ZiroCopy.useTag, style: TextStyle(color: zt.textPrimary)),
+          ),
         ],
       ),
+    );
+  }
+
+  /// The customer types their Zend tag; the palm is then checked against that person only.
+  Widget _tagView(BuildContext context) {
+    final zt = ZendTheme.of(context);
+    void go() {
+      final t = _tagCtl.text.trim().replaceFirst(RegExp('^@'), '');
+      if (t.isEmpty) return;
+      _tag = t;
+      _charge_();
+    }
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Spacer(),
+        Text(_amountShown, textAlign: TextAlign.center, style: TextStyle(color: zt.textPrimary, fontSize: 40, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 24),
+        Text(ZiroCopy.tagTitle, style: TextStyle(color: zt.textPrimary, fontSize: 22, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Text(ZiroCopy.tagBody, style: TextStyle(color: zt.textSecondary)),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _tagCtl,
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.go,
+          onSubmitted: (_) => go(),
+          style: TextStyle(color: zt.textPrimary, fontSize: 20),
+          decoration: InputDecoration(prefixText: '@', hintText: ZiroCopy.tagHint),
+        ),
+        const Spacer(),
+        PrimaryButton(label: 'Continue', onPressed: go),
+        TextButton(
+          onPressed: () => setState(() {
+            _step = _Step.amount;
+            _tagCtl.clear();
+          }),
+          child: Text('Back', style: TextStyle(color: zt.textPrimary)),
+        ),
+      ]),
     );
   }
 
@@ -452,6 +580,19 @@ class _ZiroTillState extends State<ZiroTill> {
           Text(ZiroCopy.notFound, style: white.copyWith(fontSize: 24, fontWeight: FontWeight.w600)),
           const SizedBox(height: 24),
           PrimaryButton(label: ZiroCopy.tryAgain, onPressed: _charge_),
+          const SizedBox(height: 12),
+          // Not found by palm alone: a typed tag turns it into a 1:1 check of both palms.
+          OutlinedButton(
+            onPressed: () {
+              _svc.api.cancelCharge(_charge!.chargeId).ignore();
+              setState(() {
+                _charge = null;
+                _challenge = null;
+                _step = _Step.tag;
+              });
+            },
+            child: const Text(ZiroCopy.useTag, style: white),
+          ),
           const SizedBox(height: 12),
           OutlinedButton(
             onPressed: () {

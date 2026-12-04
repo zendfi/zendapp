@@ -244,6 +244,7 @@ class ZiroVision {
     int colourMs = 120,
     Duration? timeout,
     bool samples = false,
+    bool allHands = false,
   }) async {
     for (final c in colours) {
       if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(c)) {
@@ -260,6 +261,8 @@ class ZiroVision {
       if (timeout != null) 'timeout_ms': timeout.inMilliseconds,
       // Only the consented palm study asks for the raw crops ([CapturedEvent.samples]).
       if (samples) 'samples': true,
+      // Pay mode, every hand in [hands] before the flash (a tag check compares both palms).
+      if (allHands) 'all_hands': true,
     };
     // Subscribe before native code can emit, so no early event is lost.
     _hub.stream;

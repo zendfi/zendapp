@@ -40,6 +40,9 @@ import kotlin.math.min
  * clip. Everything runs on [worker]; events go out on the main thread. Full frames stay in this
  * class and are dropped after each analysis callback.
  */
+/** Palm width (|P5−P17|) as a share of the frame's short side, below which we ask to come closer. */
+private const val MIN_PALM_WIDTH = 0.12
+
 class CaptureSession(
     private val ctx: Context,
     private val textures: TextureRegistry,
@@ -65,6 +68,8 @@ class CaptureSession(
     private var phase = Phase.IDLE
     private var mode = "pay"
     private var wantHands = mutableListOf("left", "right")
+    /// Pay mode reads every hand in [wantHands] before the flash (a tag check reads both).
+    private var allHands = false
     private var wantFace = false
     private var colours = 0
     private var colourMs = 120
@@ -136,7 +141,9 @@ class CaptureSession(
                     req.provideSurface(sp.surface, ContextCompat.getMainExecutor(ctx)) {}
                 }
                 val analysisRes = ResolutionSelector.Builder().setResolutionStrategy(
-                    ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
+                    // 1280×720: the palm crop keeps its crease detail (at 640×480 a palm was often
+                    // ~100 px wide before being enlarged to 224).
+                    ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
                 val ab = ImageAnalysis.Builder().setResolutionSelector(analysisRes)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -170,6 +177,7 @@ class CaptureSession(
         mode = args["mode"] as? String ?: "pay"
         @Suppress("UNCHECKED_CAST")
         wantHands = ((args["hands"] as? List<String>) ?: listOf("left", "right")).toMutableList()
+        allHands = args["all_hands"] as? Boolean ?: false
         wantFace = (args["face"] as? Boolean ?: false) && faceAvailable && facing == "front"
         @Suppress("UNCHECKED_CAST")
         colours = (args["colours"] as? List<String>)?.size ?: 0
@@ -313,9 +321,9 @@ class CaptureSession(
 
     private fun neutral(tUs: Long, rgb: ByteArray, w: Int, h: Int, pts: List<ImageMath.P>, handed: String, mp: com.google.mediapipe.framework.image.MPImage) {
         val target = wantHands.firstOrNull() ?: return
-        if (mode == "enroll" && handed.isNotEmpty() && handed == firstLabel) { guide("other_hand"); return }
+        if ((mode == "enroll" || allHands) && handed.isNotEmpty() && handed == firstLabel) { guide("other_hand"); return }
         val widthPx = kotlin.math.hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y)
-        if (widthPx < 0.07 * min(w, h)) { guide("move_closer"); return }
+        if (widthPx < MIN_PALM_WIDTH * min(w, h)) { guide("move_closer"); return }
         if (widthPx > 0.6 * min(w, h)) { guide("move_back"); return }
         // No palm-versus-back check: it depended on MediaPipe's left/right label, and a wrong
         // label refused every real palm. The guide asks for the palm; a back of a hand just
@@ -353,6 +361,11 @@ class CaptureSession(
         if (mode == "enroll") {
             post(mapOf("type" to "hand_done", "hand" to target))
             if (wantHands.isEmpty()) finish(null) else lastGuide = ""
+            return
+        }
+        if (allHands && wantHands.isNotEmpty()) {
+            post(mapOf("type" to "hand_done", "hand" to target))
+            lastGuide = ""
             return
         }
         // Pay: one hand is enough. The back camera can't see the screen, so there is no colour

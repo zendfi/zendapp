@@ -212,6 +212,7 @@ class ZiroService {
       'charge_id': charge.chargeId,
       'merchant_address': merchantAddress,
       'amount_base': '${charge.amountBase}',
+      'claimed_user_id': ?charge.claimedUserId,
     };
     final r = ZiroChallenge(await _envelope(e, device, 'challenge', null, payload));
     final msg = await ziroChallengeMessage(r.challengeId, zB64(r.nonceB64), zUtf8(jsonEncode(payload)));

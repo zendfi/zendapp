@@ -16,9 +16,18 @@ import 'stub_reference.dart' as ref;
 
 const int kFlashSide = 96;
 
+/// The palm's part of the camera frame at full resolution (same mirroring as the analysis
+/// frame). The palm crop is cut from it when present.
+class PalmRegion {
+  const PalmRegion({required this.rgba, required this.x, required this.y, required this.width, required this.height, required this.fullWidth, required this.fullHeight});
+  final Uint8List rgba;
+  final int x, y, width, height, fullWidth, fullHeight;
+}
+
 /// One analysis frame: RGBA, upright and mirrored (selfie view), as the phones prepare it.
 class EngineFrame {
-  const EngineFrame({required this.rgba, required this.width, required this.height, required this.tUs, this.landmarks, this.handed = ''});
+  const EngineFrame({required this.rgba, required this.width, required this.height, required this.tUs, this.landmarks, this.handed = '', this.roi});
+  final PalmRegion? roi;
 
   final Uint8List rgba;
   final int width;
@@ -70,6 +79,8 @@ class CaptureEngine {
   _Phase _phase = _Phase.idle;
   String _mode = 'pay';
   List<String> _wantHands = ['left', 'right'];
+  /// Pay mode reads every hand in [_wantHands] before the flash (a tag check reads both).
+  bool _allHands = false;
   int _colours = 0;
   int _colourMs = 120;
   int _deadlineMs = 0;
@@ -95,6 +106,10 @@ class CaptureEngine {
   static const needFrames = 8;
   static const minSharpness = 8.0;
 
+  /// Palm width |P5−P17| as a share of the frame's short side; closer palms keep more crease
+  /// detail in the 224×224 crop.
+  static const minPalmWidth = 0.12;
+
   bool get active => _phase == _Phase.neutral || _phase == _Phase.flash;
 
   /// Builds the stub projection (about 260k deviates). Call once before capturing.
@@ -104,6 +119,7 @@ class CaptureEngine {
     prepare();
     _mode = a['mode'] as String? ?? 'pay';
     _wantHands = [for (final h in (a['hands'] as List?) ?? const ['left', 'right']) '$h'];
+    _allHands = a['all_hands'] == true;
     _colours = (a['colours'] as List?)?.length ?? 0;
     _colourMs = (a['colour_ms'] as num?)?.toInt() ?? 120;
     _deadlineMs = nowMs() + ((a['timeout_ms'] as num?)?.toInt() ?? 30000);
@@ -176,17 +192,25 @@ class CaptureEngine {
     final target = _wantHands.first;
     final handed = f.handed;
     final w = f.width, h = f.height;
-    if (_mode == 'enroll' && handed.isNotEmpty && handed == _firstLabel) {
+    if ((_mode == 'enroll' || _allHands) && handed.isNotEmpty && handed == _firstLabel) {
       _guide('other_hand');
       return;
     }
     final side = math.min(w, h).toDouble();
     final widthPx = _dist(pts[5], pts[17]);
-    if (widthPx < 0.07 * side) return _guide('move_closer');
+    if (widthPx < minPalmWidth * side) return _guide('move_closer');
     if (widthPx > 0.6 * side) return _guide('move_back');
     final quad = ref.palmQuad(pts);
-    final gray = grayOf(f.rgba, w, h);
-    final crop = ref.warpGray(gray, w, h, quad, ref.roiSize);
+    final r = f.roi;
+    final Uint8List? crop;
+    if (r != null) {
+      // Same quad, in the full-resolution region's pixels.
+      final lm = f.landmarks!;
+      final full = [for (var i = 0; i < 21; i++) (lm[i * 3] * r.fullWidth - r.x, lm[i * 3 + 1] * r.fullHeight - r.y)];
+      crop = ref.warpGray(grayOf(r.rgba, r.width, r.height), r.width, r.height, ref.palmQuad(full), ref.roiSize);
+    } else {
+      crop = ref.warpGray(grayOf(f.rgba, w, h), w, h, quad, ref.roiSize);
+    }
     if (crop == null) return;
     if (meanOf(crop) < 40) return _guide('too_dark');
     if (saturatedFraction(crop) > 0.08) return _guide('too_bright');
@@ -251,6 +275,11 @@ class CaptureEngine {
       } else {
         _lastGuide = '';
       }
+      return;
+    }
+    if (_allHands && _wantHands.isNotEmpty) {
+      emit({'type': 'hand_done', 'hand': target});
+      _lastGuide = '';
       return;
     }
     // The back camera can't see the screen: no colour flash; the enclave asks for the PIN.

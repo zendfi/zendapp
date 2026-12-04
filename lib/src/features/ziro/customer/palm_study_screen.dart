@@ -164,7 +164,30 @@ class _PalmStudyScreenState extends State<PalmStudyScreen> {
             me['done_today'] == true ? 'Thanks for today. Come back tomorrow for your next session.' : "You've done every session. Thank you.",
             style: TextStyle(color: zt.textPrimary, fontSize: 15),
           ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 24),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Help improve palm pay'),
+          subtitle: const Text(
+            'Also share the palm images from payments you confirm with your PIN or Zend tag, '
+            'at most once a day. They go to the study the same way, and leaving the study deletes them too.',
+          ),
+          value: me['share_payment_scans'] == true,
+          onChanged: _busy
+              ? null
+              : (on) async {
+                  setState(() => _busy = true);
+                  try {
+                    await _svc!.api.studySetPaymentScans(on);
+                    await _load();
+                  } catch (e) {
+                    if (mounted) setState(() => _error = ziroErrorText(e));
+                  } finally {
+                    if (mounted) setState(() => _busy = false);
+                  }
+                },
+        ),
+        const SizedBox(height: 16),
         TextButton(
           onPressed: _busy ? null : _leave,
           child: Text('Leave the study and delete my images', style: TextStyle(color: zt.destructive)),

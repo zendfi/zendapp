@@ -188,6 +188,23 @@ void main() {
       expect(cap.samples, isNull);
     });
 
+    test('pay with all_hands: both palms, hand_done between, then captured', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'hands': ['left', 'right'], 'all_hands': true, 'camera': 'back', 'timeout_ms': 60000});
+      for (final handed in ['left', 'right']) {
+        final lm = facing(hand(right: true), handed) ? hand(right: true) : hand(right: false);
+        for (var i = 0; i < 8; i++) {
+          clock += 66;
+          e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
+        }
+      }
+      expect(events.where((m) => m['type'] == 'hand_done').length, 1);
+      final parsed = CapturedEvent.fromMap(events.lastWhere((m) => m['type'] == 'captured'));
+      expect(parsed.palms.map((p) => p.hand), [Hand.left, Hand.right]);
+    });
+
     test('pay from the back camera: no flash, captured straight away', () {
       final events = <Map<String, Object?>>[];
       var clock = 0;

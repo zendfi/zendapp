@@ -36,6 +36,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var phase = Phase.idle
     private var mode = "pay"
     private var wantHands: [String] = ["left", "right"]
+    /// Pay mode reads every hand in `wantHands` before the flash (a tag check reads both).
+    private var allHands = false
     private var wantFace = false
     private var colours = 0
     private var colourMs = 120
@@ -235,6 +237,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private func start(_ a: [String: Any]) {
         mode = a["mode"] as? String ?? "pay"
         wantHands = a["hands"] as? [String] ?? ["left", "right"]
+        allHands = a["all_hands"] as? Bool ?? false
         wantFace = (a["face"] as? Bool ?? false) && faces != nil && facing == "front"
         colours = (a["colours"] as? [String])?.count ?? 0
         colourMs = a["colour_ms"] as? Int ?? 120
@@ -297,9 +300,9 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
 
     private func neutral(_ tUs: Int64, _ rgb: [UInt8], _ w: Int, _ h: Int, _ pts: [ImageMath.P], _ handed: String, _ img: MPImage) {
         guard let target = wantHands.first else { return }
-        if mode == "enroll" && !handed.isEmpty && handed == firstLabel { guide("other_hand"); return }
+        if (mode == "enroll" || allHands) && !handed.isEmpty && handed == firstLabel { guide("other_hand"); return }
         let width = hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y), side = Double(min(w, h))
-        if width < 0.07 * side { guide("move_closer"); return }
+        if width < 0.12 * side { guide("move_closer"); return }
         if width > 0.6 * side { guide("move_back"); return }
         let cross = (pts[5].x - pts[0].x) * (pts[17].y - pts[0].y) - (pts[5].y - pts[0].y) * (pts[17].x - pts[0].x)
         let quad = ImageMath.palmQuad(pts)
@@ -338,6 +341,11 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         if mode == "enroll" {
             post(["type": "hand_done", "hand": target])
             if wantHands.isEmpty { finish(nil) } else { lastGuide = "" }
+            return
+        }
+        if allHands && !wantHands.isEmpty {
+            post(["type": "hand_done", "hand": target])
+            lastGuide = ""
             return
         }
         // The back camera can't see the screen: no colour flash, and the enclave asks for the PIN.

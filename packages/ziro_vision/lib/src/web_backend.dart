@@ -47,6 +47,17 @@ extension type _Grab(JSObject _) implements JSObject {
   external JSNumber get tUs;
   external JSFloat32Array? get landmarks;
   external JSString get handed;
+  external _Roi? get roi;
+}
+
+extension type _Roi(JSObject _) implements JSObject {
+  external JSUint8ClampedArray get rgba;
+  external JSNumber get x;
+  external JSNumber get y;
+  external JSNumber get w;
+  external JSNumber get h;
+  external JSNumber get fullW;
+  external JSNumber get fullH;
 }
 
 class ZiroWebBackend {
@@ -154,6 +165,8 @@ class ZiroWebBackend {
       final g = _shim?.grab();
       if (g == null) return;
       final rgba = g.rgba.toDart;
+      final r = g.roi;
+      final roiBytes = r?.rgba.toDart;
       _engine.onFrame(EngineFrame(
         rgba: Uint8List.view(rgba.buffer, rgba.offsetInBytes, rgba.lengthInBytes),
         width: g.w.toDartInt,
@@ -161,6 +174,17 @@ class ZiroWebBackend {
         tUs: g.tUs.toDartInt,
         landmarks: g.landmarks?.toDart,
         handed: g.handed.toDart,
+        roi: (r == null || roiBytes == null)
+            ? null
+            : PalmRegion(
+                rgba: Uint8List.view(roiBytes.buffer, roiBytes.offsetInBytes, roiBytes.lengthInBytes),
+                x: r.x.toDartInt,
+                y: r.y.toDartInt,
+                width: r.w.toDartInt,
+                height: r.h.toDartInt,
+                fullWidth: r.fullW.toDartInt,
+                fullHeight: r.fullH.toDartInt,
+              ),
       ));
     } catch (_) {
       _engine.stop();

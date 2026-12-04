@@ -19,6 +19,36 @@ let streamWant = null;   // what was asked for it
 let canvas = null;
 let ctx = null;
 let lastTs = 0;
+let roiCanvas = null;
+let roiCtx = null;
+
+/**
+ * The palm region at the camera's full resolution, mirrored like the analysis frame: the crop
+ * is cut from this, so a palm keeps its crease detail (the 640 px analysis frame left it ~100 px
+ * wide). Coordinates: full-resolution pixels of the mirrored frame.
+ */
+function palmRegion(hand) {
+  const W = video.videoWidth, H = video.videoHeight;
+  const p = (i) => [hand[i].x, hand[i].y];
+  const [p0, p5, p9, p17] = [p(0), p(5), p(9), p(17)];
+  // The app's palm quad (stub_reference.dart palmQuad), in normalised coordinates.
+  const q = [p5, p17, [p0[0] + 0.8 * (p17[0] - p9[0]), p0[1] + 0.8 * (p17[1] - p9[1])], [p0[0] + 0.8 * (p5[0] - p9[0]), p0[1] + 0.8 * (p5[1] - p9[1])]];
+  const xs = q.map((v) => v[0]), ys = q.map((v) => v[1]);
+  const mx = 0.08 * (Math.max(...xs) - Math.min(...xs)), my = 0.08 * (Math.max(...ys) - Math.min(...ys));
+  const x0 = Math.max(0, Math.floor((Math.min(...xs) - mx) * W)), y0 = Math.max(0, Math.floor((Math.min(...ys) - my) * H));
+  const x1 = Math.min(W, Math.ceil((Math.max(...xs) + mx) * W)), y1 = Math.min(H, Math.ceil((Math.max(...ys) + my) * H));
+  const rw = x1 - x0, rh = y1 - y0;
+  if (rw < 8 || rh < 8 || rw * rh > W * H) return null;
+  if (!roiCanvas || roiCanvas.width !== rw || roiCanvas.height !== rh) {
+    roiCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(rw, rh) : Object.assign(document.createElement('canvas'), { width: rw, height: rh });
+    roiCtx = roiCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  // Mirrored region [x0, x1) is the original [W - x1, W - x0), drawn flipped.
+  roiCtx.setTransform(-1, 0, 0, 1, rw, 0);
+  roiCtx.drawImage(video, W - x1, y0, rw, rh, 0, 0, rw, rh);
+  roiCtx.setTransform(1, 0, 0, 1, 0, 0);
+  return { rgba: roiCtx.getImageData(0, 0, rw, rh).data, x: x0, y: y0, w: rw, h: rh, fullW: W, fullH: H };
+}
 
 let preparing = null;
 
@@ -203,8 +233,10 @@ export function grab() {
   const r = landmarker.detectForVideo(canvas, ts);
   let landmarks = null;
   let handed = '';
+  let roi = null;
   const hand = r && r.landmarks && r.landmarks[0];
   if (hand && hand.length === 21) {
+    if (Math.max(video.videoWidth, video.videoHeight) > MAX_SIDE) roi = palmRegion(hand);
     landmarks = new Float32Array(63);
     for (let i = 0; i < 21; i++) {
       landmarks[i * 3] = hand[i].x;
@@ -214,7 +246,7 @@ export function grab() {
     const cat = (r.handedness && r.handedness[0] && r.handedness[0][0]) || null;
     handed = cat && cat.categoryName ? cat.categoryName.toLowerCase() : '';
   }
-  return { rgba: img.data, w, h, tUs, landmarks, handed };
+  return { rgba: img.data, w, h, tUs, landmarks, handed, roi };
 }
 
 // ===== Device key =====

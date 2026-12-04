@@ -19,6 +19,12 @@ abstract final class ZiroCopy {
   static const paused = 'Palm pay is paused. Turn it back on in your Zend app.';
   static const paid = 'Paid';
   static String thanks(String firstName) => 'Thanks, $firstName';
+  static const useTag = 'Use my Zend tag';
+  static const tagHint = 'Zend tag';
+  static const tagTitle = 'Type your Zend tag';
+  static const tagBody = "Then show both palms. We'll check they're yours.";
+  static const bothPalms = 'Now show your other palm';
+  static const tagNotFound = "That didn't match. Try again, or pay with your Zend QR code.";
   static const nextCustomer = 'Next customer';
   static const notYou = 'Not you? Cancel';
   static const safetyStop =
