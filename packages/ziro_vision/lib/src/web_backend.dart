@@ -29,6 +29,9 @@ extension type _Shim(JSObject _) implements JSObject {
   external JSPromise<JSUint8Array> deviceKeyCreate(JSString alias);
   external JSPromise<JSUint8Array> deviceKeySign(JSString alias, JSUint8Array data);
   external JSString deviceModel();
+  external JSPromise<JSString?> deviceRecordGet(JSString alias);
+  external JSPromise<JSAny?> deviceRecordPut(JSString alias, JSString value);
+  external JSPromise<JSAny?> deviceRecordDelete(JSString alias);
 }
 
 extension type _Size(JSObject _) implements JSObject {
@@ -195,6 +198,17 @@ class ZiroWebBackend {
   }
 
   Future<String> deviceModel() async => (await _load()).deviceModel().toDart;
+
+  Future<String?> deviceRecordRead(String alias) async =>
+      (await (await _load()).deviceRecordGet(alias.toJS).toDart)?.toDart;
+
+  Future<void> deviceRecordWrite(String alias, String value) async {
+    await (await _load()).deviceRecordPut(alias.toJS, value.toJS).toDart;
+  }
+
+  Future<void> deviceRecordDelete(String alias) async {
+    await (await _load()).deviceRecordDelete(alias.toJS).toDart;
+  }
 
   Widget preview() => const HtmlElementView(viewType: _viewType);
 }

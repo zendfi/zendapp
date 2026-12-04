@@ -26,6 +26,8 @@ class _ZiroHomeState extends State<ZiroHome> {
   ZiroConfig? _config;
   ZiroMerchant? _merchant;
   ZiroDeviceRecord? _device;
+  /// This device's old registration, replaced when it sets up again.
+  String? _replaces;
   String? _error;
   bool _loading = true;
 
@@ -48,10 +50,18 @@ class _ZiroHomeState extends State<ZiroHome> {
       final c = await svc.config(refresh: true);
       ZiroMerchant? m;
       ZiroDeviceRecord? d;
+      String? replaces;
       if (c.enabled) {
         m = await svc.api.myMerchant();
         d = await svc.savedDevice();
-        if (d != null && !d.fresh) d = null;
+        // A record from another business on this device (a different Zend account) isn't ours
+        // to replace; an expired one of ours is replaced instead of adding a new till.
+        if (d != null && d.merchantId != null && m != null && d.merchantId != m.id) {
+          d = null;
+        } else if (d != null && !d.fresh) {
+          replaces = d.deviceId;
+          d = null;
+        }
         // Warm the palm models while the merchant looks at the screen.
         if (m != null && m.active && d != null) svc.vision.prepare().ignore();
       }
@@ -60,6 +70,7 @@ class _ZiroHomeState extends State<ZiroHome> {
         _config = c;
         _merchant = m;
         _device = d;
+        _replaces = replaces;
         _loading = false;
       });
     } catch (e) {
@@ -84,7 +95,7 @@ class _ZiroHomeState extends State<ZiroHome> {
     } else if (_merchant == null || !_merchant!.active) {
       body = _Onboarding(svc: _svc!, config: _config!, merchant: _merchant, onDone: _load);
     } else if (_device == null) {
-      body = _PhoneSetup(svc: _svc!, onDone: _load);
+      body = _PhoneSetup(svc: _svc!, merchantId: _merchant!.id, replaces: _replaces, onDone: _load);
     } else {
       return ZiroTill(svc: _svc!, merchant: _merchant!, device: _device!, config: _config!);
     }
@@ -237,8 +248,10 @@ class _OnboardingState extends State<_Onboarding> {
 }
 
 class _PhoneSetup extends StatefulWidget {
-  const _PhoneSetup({required this.svc, required this.onDone});
+  const _PhoneSetup({required this.svc, required this.merchantId, this.replaces, required this.onDone});
   final ZiroService svc;
+  final String merchantId;
+  final String? replaces;
   final VoidCallback onDone;
 
   @override
@@ -255,7 +268,7 @@ class _PhoneSetupState extends State<_PhoneSetup> {
       _error = null;
     });
     try {
-      await widget.svc.registerThisPhone();
+      await widget.svc.registerThisPhone(merchantId: widget.merchantId, replaces: widget.replaces);
       widget.onDone();
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));

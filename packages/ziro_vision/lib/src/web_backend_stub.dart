@@ -19,5 +19,8 @@ class ZiroWebBackend {
   Future<Uint8List> deviceKeyCreate(String alias) => _no();
   Future<Uint8List> deviceKeySign(String alias, Uint8List data) => _no();
   Future<String> deviceModel() => _no();
+  Future<String?> deviceRecordRead(String alias) => _no();
+  Future<void> deviceRecordWrite(String alias, String value) => _no();
+  Future<void> deviceRecordDelete(String alias) => _no();
   Widget preview() => _no();
 }

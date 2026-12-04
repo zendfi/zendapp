@@ -255,6 +255,35 @@ async function get(alias) {
   return v;
 }
 
+async function del(alias) {
+  const d = await db();
+  await new Promise((res, rej) => {
+    const t = d.transaction(STORE, 'readwrite');
+    t.objectStore(STORE).delete(alias);
+    t.oncomplete = res;
+    t.onerror = () => rej(t.error);
+  });
+  d.close();
+}
+
+// The till's registration (device id + credential) is kept next to its key, in IndexedDB,
+// so a browser stays set up after the tab closes. Session storage (where the app keeps
+// everything else on the web) is wiped with the tab, which made every visit register a new
+// till. The credential alone can't take payments: every request is also signed with the
+// non-extractable key above.
+export async function deviceRecordGet(alias) {
+  const v = await get('record:' + alias);
+  return typeof v === 'string' ? v : null;
+}
+
+export async function deviceRecordPut(alias, value) {
+  await put('record:' + alias, value);
+}
+
+export async function deviceRecordDelete(alias) {
+  await del('record:' + alias);
+}
+
 /** Creates (or replaces) the key. Resolves to the SEC1 uncompressed public key (65 bytes). */
 export async function deviceKeyCreate(alias) {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);

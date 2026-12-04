@@ -321,6 +321,18 @@ class ZiroVision {
     );
   }
 
+  /// Web only: the till registration kept next to the browser device key (IndexedDB), which,
+  /// unlike the app's session storage, survives closing the tab. Null / no-op elsewhere.
+  Future<String?> webDeviceRecordRead(String alias) async => kIsWeb ? _web.deviceRecordRead(alias) : null;
+
+  Future<void> webDeviceRecordWrite(String alias, String value) async {
+    if (kIsWeb) await _web.deviceRecordWrite(alias, value);
+  }
+
+  Future<void> webDeviceRecordDelete(String alias) async {
+    if (kIsWeb) await _web.deviceRecordDelete(alias);
+  }
+
   /// ECDSA P-256 over SHA-256([data]), ASN.1 DER.
   Future<Uint8List> deviceKeySign({
     required String alias,

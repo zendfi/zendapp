@@ -30,14 +30,34 @@ const _kAlias = 'ziro_device';
 const _kDeviceId = 'ziro.device_id';
 const _kCredential = 'ziro.device_credential';
 const _kCredentialExpiry = 'ziro.device_credential_expires';
+const _kRecord = 'ziro.device';
 
-/// A merchant phone's registration, kept in secure storage.
+/// A merchant phone's registration. Phones: secure storage. Web: IndexedDB next to the
+/// browser's device key (the web's secure storage is wiped when the tab closes).
 class ZiroDeviceRecord {
-  const ZiroDeviceRecord(this.deviceId, this.credential, this.expiresMs);
+  const ZiroDeviceRecord(this.deviceId, this.credential, this.expiresMs, {this.merchantId});
   final String deviceId;
   final String credential;
   final int expiresMs;
+
+  /// Which business this till belongs to (null for records saved before it was kept).
+  final String? merchantId;
   bool get fresh => DateTime.now().millisecondsSinceEpoch < expiresMs - 86400000;
+
+  String toJson() => jsonEncode({'device_id': deviceId, 'credential': credential, 'expires_ms': expiresMs, 'merchant_id': merchantId});
+
+  static ZiroDeviceRecord? fromJson(String? s) {
+    if (s == null || s.isEmpty) return null;
+    try {
+      final m = jsonDecode(s) as Map<String, dynamic>;
+      final id = m['device_id'] as String?, cred = m['credential'] as String?;
+      final exp = (m['expires_ms'] as num?)?.toInt();
+      if (id == null || cred == null || exp == null) return null;
+      return ZiroDeviceRecord(id, cred, exp, merchantId: m['merchant_id'] as String?);
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class ZiroService {
@@ -85,6 +105,10 @@ class ZiroService {
   // ===================== merchant device =====================
 
   Future<ZiroDeviceRecord?> savedDevice() async {
+    final saved = kIsWeb ? await vision.webDeviceRecordRead(_kAlias) : await _storage.read(key: _kRecord);
+    final rec = ZiroDeviceRecord.fromJson(saved);
+    if (rec != null || kIsWeb) return rec;
+    // Phones set up before the single record: the three separate keys.
     final id = await _storage.read(key: _kDeviceId);
     final cred = await _storage.read(key: _kCredential);
     final exp = int.tryParse(await _storage.read(key: _kCredentialExpiry) ?? '');
@@ -93,23 +117,37 @@ class ZiroService {
   }
 
   /// Makes the hardware key, has the enclave check it, and stores the credential.
-  Future<ZiroDeviceRecord> registerThisPhone() async {
+  /// [replaces]: this device's previous registration (expired, or from before a reset); core
+  /// removes it so setting up again doesn't use up another slot.
+  Future<ZiroDeviceRecord> registerThisPhone({required String merchantId, String? replaces}) async {
     final challenge = zB64(await api.deviceChallenge());
     final key = await vision.deviceKeyCreate(alias: _kAlias, challenge: challenge);
-    final reg = {...key.toRegisterJson(), 'challenge': zToB64(challenge)};
+    final reg = {
+      ...key.toRegisterJson(),
+      'challenge': zToB64(challenge),
+      'replaces_device_id': ?replaces,
+    };
     final r = await api.registerDevice(reg);
     final rec = ZiroDeviceRecord(
       r['device_id'] as String,
       r['device_credential'] as String,
       int.tryParse('${r['expires_ms']}') ?? 0,
+      merchantId: merchantId,
     );
-    await _storage.write(key: _kDeviceId, value: rec.deviceId);
-    await _storage.write(key: _kCredential, value: rec.credential);
-    await _storage.write(key: _kCredentialExpiry, value: '${rec.expiresMs}');
+    if (kIsWeb) {
+      await vision.webDeviceRecordWrite(_kAlias, rec.toJson());
+    } else {
+      await _storage.write(key: _kRecord, value: rec.toJson());
+      await _storage.delete(key: _kDeviceId);
+      await _storage.delete(key: _kCredential);
+      await _storage.delete(key: _kCredentialExpiry);
+    }
     return rec;
   }
 
   Future<void> forgetThisPhone() async {
+    await vision.webDeviceRecordDelete(_kAlias);
+    await _storage.delete(key: _kRecord);
     await _storage.delete(key: _kDeviceId);
     await _storage.delete(key: _kCredential);
     await _storage.delete(key: _kCredentialExpiry);
