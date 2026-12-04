@@ -149,12 +149,14 @@ class _OnboardingState extends State<_Onboarding> {
   void initState() {
     super.initState();
     widget.svc.api.campuses().then((c) {
-      if (mounted) setState(() {
-        _campuses = c;
-        _campusesLoaded = true;
-        // One campus: pick it.
-        if (c.length == 1) _campus = c.first.id;
-      });
+      if (mounted) {
+        setState(() {
+          _campuses = c;
+          _campusesLoaded = true;
+          // One campus: pick it.
+          if (c.length == 1) _campus = c.first.id;
+        });
+      }
     }).catchError((Object _) {
       if (mounted) setState(() => _campusesLoaded = true);
     });

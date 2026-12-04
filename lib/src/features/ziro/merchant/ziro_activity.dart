@@ -35,11 +35,13 @@ class _ZiroActivityScreenState extends State<ZiroActivityScreen> {
     try {
       final d = await widget.svc.api.merchantPayments();
       final devices = await widget.svc.api.devices();
-      if (mounted) setState(() {
-        _data = d;
-        _devices = devices;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _data = d;
+          _devices = devices;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
     }

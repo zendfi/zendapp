@@ -3,7 +3,6 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -186,8 +185,6 @@ class _ZiroTillState extends State<ZiroTill> {
         _scan(e);
       case ErrorEvent(:final rawCode):
         _fail(ziroCameraErrorCopy(rawCode));
-      default:
-        break;
     }
   }
 

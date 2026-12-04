@@ -71,10 +71,12 @@ class _PalmStudyScreenState extends State<PalmStudyScreen> {
   Future<void> _load() async {
     try {
       final s = await _svc!.api.studyStatus();
-      if (mounted) setState(() {
-        _status = s;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _status = s;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
     }
@@ -559,11 +561,13 @@ class _StudySessionState extends State<_StudySession> {
   void _fail(String msg) {
     _sub?.cancel();
     _vision.stopCapture().ignore();
-    if (mounted) setState(() {
-      _error = msg;
-      _flashColour = null;
-      _step = _S.failed;
-    });
+    if (mounted) {
+      setState(() {
+        _error = msg;
+        _flashColour = null;
+        _step = _S.failed;
+      });
+    }
   }
 
   @override

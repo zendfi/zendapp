@@ -618,10 +618,12 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ZendID is on')));
       Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) setState(() {
-        _error = ziroErrorText(e);
-        _step = _E.limits;
-      });
+      if (mounted) {
+        setState(() {
+          _error = ziroErrorText(e);
+          _step = _E.limits;
+        });
+      }
     }
   }
 
@@ -876,11 +878,13 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your palms are updated')));
       Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) setState(() {
-        _error = ziroErrorText(e);
-        _saving = false;
-        _start = null;
-      });
+      if (mounted) {
+        setState(() {
+          _error = ziroErrorText(e);
+          _saving = false;
+          _start = null;
+        });
+      }
     }
   }
 
@@ -955,10 +959,12 @@ class _PalmPayPinChangeScreenState extends State<PalmPayPinChangeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your ZendID PIN is changed')));
       Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) setState(() {
-        _error = ziroErrorText(e);
-        _first = null;
-      });
+      if (mounted) {
+        setState(() {
+          _error = ziroErrorText(e);
+          _first = null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
