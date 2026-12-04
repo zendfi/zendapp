@@ -167,9 +167,9 @@ class _PalmStudyScreenState extends State<PalmStudyScreen> {
         const SizedBox(height: 24),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Help improve palm pay'),
+          title: const Text('Help improve ZendID'),
           subtitle: const Text(
-            'Also share the palm images from payments you confirm with your PIN or Zend tag, '
+            'Also share the palm images from payments you confirm with your PIN or @name, '
             'at most once a day. They go to the study the same way, and leaving the study deletes them too.',
           ),
           value: me['share_payment_scans'] == true,
@@ -248,7 +248,7 @@ class _JoinState extends State<_Join> {
     // The app's text must be the text the server expects people to have read.
     final mismatch = widget.consentVersion != kZiroStudyConsentVersion;
     return ListView(padding: const EdgeInsets.all(24), children: [
-      Text('Help build palm pay', style: TextStyle(color: zt.textPrimary, fontSize: 26, fontWeight: FontWeight.w700)),
+      Text('Help build ZendID', style: TextStyle(color: zt.textPrimary, fontSize: 26, fontWeight: FontWeight.w700)),
       const SizedBox(height: 16),
       for (final p in _consentText) ...[
         Text(p, style: TextStyle(color: zt.textPrimary, fontSize: 15, height: 1.4)),
@@ -258,14 +258,14 @@ class _JoinState extends State<_Join> {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Also share a close-up of my face'),
-        subtitle: const Text('Helps palm pay tell people apart when palms look alike'),
+        subtitle: const Text('Helps ZendID tell people apart when palms look alike'),
         value: _face,
         onChanged: (v) => setState(() => _face = v),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Also share a flash clip of my palm'),
-        subtitle: const Text('Helps palm pay check a real hand is there'),
+        subtitle: const Text('Helps ZendID check a real hand is there'),
         value: _flash,
         onChanged: (v) => setState(() => _flash = v),
       ),
@@ -588,7 +588,7 @@ class _StudySessionState extends State<_StudySession> {
           const SizedBox(height: 16),
           Text('Which is closest to your skin? (optional)', style: TextStyle(color: zt.textPrimary, fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text('Only used to check palm pay works equally well for everyone.', style: TextStyle(color: zt.textSecondary)),
+          Text('Only used to check ZendID works equally well for everyone.', style: TextStyle(color: zt.textSecondary)),
           RadioGroup<String>(
             groupValue: _skin ?? _noSkin,
             onChanged: (v) => setState(() => _skin = v == null || v == _noSkin ? null : v),

@@ -290,9 +290,9 @@ class _PhoneSetupState extends State<_PhoneSetup> {
           const SizedBox(height: 8),
           Text(
             kZiroWebTill
-                ? 'This browser will take palm payments for your business. Customers enter their Ziro PIN '
-                    'for every payment taken here. For faster payments with no PIN on small amounts, use the Zend phone app.'
-                : 'This phone will take palm payments for your business. You can remove it any time.',
+                ? 'Customers will pay here with their ZendID: their palm and their ZendID PIN for every payment '
+                    'taken in this browser. For faster payments with no PIN on small amounts, use the Zend phone app.'
+                : 'Customers will pay here with their ZendID, holding up their palm. You can remove this phone any time.',
             style: TextStyle(color: zt.textSecondary, fontSize: 15),
           ),
           if (_error != null) ...[

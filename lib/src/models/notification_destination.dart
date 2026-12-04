@@ -93,9 +93,12 @@ sealed class NotificationDestination {
         }
         return const NotifActivityFeed();
 
-      // ── Palm pay ───────────────────────────────────────────────────────────
+      // ── ZendID (palm payments, pauses, holds) ──────────────────────────────
       case 'ziro_payment':
         return NotifPalmPay(paymentId: data['payment_id'] as String?);
+      case 'ziro_paused':
+      case 'ziro_verify_hold':
+        return const NotifPalmPay();
 
       // ── Savings ────────────────────────────────────────────────────────────
       case 'goal_progress':

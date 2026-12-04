@@ -96,7 +96,7 @@ class ZiroService {
   Future<ZiroTrust> trust() async {
     await config();
     final t = _trust;
-    if (t == null) throw const ZiroException("Palm pay isn't available right now");
+    if (t == null) throw const ZiroException("ZendID isn't available right now");
     return t;
   }
 
@@ -170,9 +170,16 @@ class ZiroService {
     final status = r.statusCode ?? 0;
     if (status >= 200 && status < 300) return data;
     final msg = data['message'] as String?;
+    final code = data['error'] as String?;
+    // The app's words win for these: the enclave's copy only changes with a new image.
+    final own = switch (code) {
+      'PAUSED' => ZiroCopy.paused,
+      'NOT_READY' => ZiroCopy.notReady,
+      _ => null,
+    };
     throw ZiroException(
-      status < 500 && msg != null && msg.isNotEmpty ? msg : ZiroCopy.failed,
-      code: data['error'] as String?,
+      own ?? (status < 500 && msg != null && msg.isNotEmpty ? msg : ZiroCopy.failed),
+      code: code,
     );
   }
 

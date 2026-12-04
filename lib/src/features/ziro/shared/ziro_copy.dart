@@ -16,12 +16,13 @@ abstract final class ZiroCopy {
   static const tryAgain = 'Try again';
   static const payAnotherWay = 'Pay another way';
   static const notEnough = 'Not enough in your Zend for this.';
-  static const paused = 'Palm pay is paused. Turn it back on in your Zend app.';
+  static const paused = 'ZendID is paused. Turn it back on in your Zend app.';
+  static const notReady = "ZendID isn't ready yet. Try again in a moment.";
   static const paid = 'Paid';
   static String thanks(String firstName) => 'Thanks, $firstName';
-  static const useTag = 'Use my Zend tag';
-  static const tagHint = 'Zend tag';
-  static const tagTitle = 'Type your Zend tag';
+  static const useTag = 'Use my @name';
+  static const tagHint = 'yourname';
+  static const tagTitle = 'Type your @name';
   static const tagBody = "Then show both palms. We'll check they're yours.";
   static const bothPalms = 'Now show your other palm';
   static const tagNotFound = "That didn't match. Try again, or pay with your Zend QR code.";
@@ -30,14 +31,14 @@ abstract final class ZiroCopy {
   static const safetyStop =
       "We stopped this because something didn't look right. Your money hasn't moved.";
   static const duplicatePalm =
-      'This palm is already set up for palm pay on another Zend account.';
+      'This palm is already set up for ZendID on another Zend account.';
   static const brightness =
       'Turn your screen brightness all the way up so palms read well.';
 
   static String charge(String amount) => 'Charge $amount';
   static String hi(String firstName) => 'Hi $firstName';
   static String enterPin(String amount, String merchant) =>
-      'Enter your Ziro PIN to pay $amount to $merchant';
+      'Enter your ZendID PIN to pay $amount to $merchant';
   static String zirofee(String amount) => 'Ziro fee $amount';
   static String pinWrong(int left) => left == 1
       ? "That PIN didn't match. 1 try left."
@@ -68,11 +69,13 @@ String ziroCameraErrorCopy(String code) => switch (code) {
 /// Copy for a `refused` result. The enclave's own `message` wins when it
 /// sends one; these cover an empty message.
 String ziroRefusedCopy(String code, String message) {
+  // The app's words win for a pause: the enclave's copy only changes with a new image.
+  if (code == 'PAUSED') return ZiroCopy.paused;
   if (message.trim().isNotEmpty) return message.trim();
   return switch (code) {
     'INSUFFICIENT' => ZiroCopy.notEnough,
     'PAUSED' => ZiroCopy.paused,
-    'LIMIT' => 'This is over the limit set for palm pay.',
+    'LIMIT' => 'This is over the limit set for ZendID.',
     'EXPIRED' => 'That took too long. Try again.',
     _ => ZiroCopy.failed,
   };

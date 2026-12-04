@@ -48,7 +48,7 @@ class ZiroCameraSwitch extends StatelessWidget {
 String? ziroCameraNote(CameraFacing facing, {bool face = false, bool till = false}) {
   if (facing == CameraFacing.front) return null;
   if (face) return "Your face is only read with the front camera.";
-  if (till) return 'With the back camera, customers always enter their Ziro PIN.';
+  if (till) return 'With the back camera, customers always enter their ZendID PIN.';
   return null;
 }
 

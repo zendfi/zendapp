@@ -1,17 +1,26 @@
-/// Palm pay for customers (R4, R7, R10): set up, limits, PIN, pause, delete and
-/// payments with "Wasn't me". Opened from Settings → Palm pay.
+/// ZendID for customers (R4, R7, R10): the real-person check and paying with your palm in
+/// one place. Set up, limits, PIN, pause, delete and payments with "Wasn't me". Opened from
+/// the ZendID card at the top of Settings.
+///
+/// Setting up is two steps: the selfie check (the human badge, which core requires before
+/// palms can be added) and then the palms. "Set up ZendID" runs both in a row.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
+import '../../../core/zend_features.dart';
 import '../../../core/zend_format.dart' show formatMoney;
 import '../../../core/zend_state.dart';
 import '../../../design/zend_primitives.dart';
+import '../../../design/zend_settings.dart';
 import '../../../design/zend_tokens.dart';
+import '../../../navigation/zend_routes.dart';
 import '../../../services/sui_transaction_verifier.dart';
+import '../../profile/human_verification_screen.dart';
 import '../shared/ziro_bytes.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
@@ -22,22 +31,27 @@ import '../shared/ziro_service.dart';
 import 'palm_study_screen.dart';
 
 /// Bump when counsel changes the consent text.
-const kZiroConsentVersion = 'draft-2026-11';
+const kZiroConsentVersion = 'draft-2026-12';
 
-class PalmPayScreen extends StatefulWidget {
-  const PalmPayScreen({super.key});
+class ZendIdScreen extends StatefulWidget {
+  const ZendIdScreen({super.key});
 
   @override
-  State<PalmPayScreen> createState() => _PalmPayScreenState();
+  State<ZendIdScreen> createState() => _ZendIdScreenState();
 }
 
-class _PalmPayScreenState extends State<PalmPayScreen> {
+class _ZendIdScreenState extends State<ZendIdScreen> {
   ZiroService? _svc;
   ZiroConfig? _config;
   ZiroCustomerStatus? _status;
   List<ZiroCustomerPayment> _payments = const [];
+
+  /// The real-person check: `status` is none, active, needs_recheck, expired or revoked.
+  String _humanStatus = 'none';
   String? _error;
   bool _busy = false;
+
+  bool get _human => _humanStatus == 'active';
 
   @override
   void didChangeDependencies() {
@@ -57,12 +71,24 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
         s = await _svc!.api.me();
         if (s.isSetUp) p = await _svc!.api.myPayments();
       }
-      if (mounted) setState(() {
-        _config = c;
-        _status = s;
-        _payments = p;
-        _error = null;
-      });
+      var human = _humanStatus;
+      if (ZendFeatures.humanBadge) {
+        try {
+          final h = await _model.walletService.apiClient.getHumanVerification();
+          human = h['badge'] == true ? 'active' : (h['status'] as String? ?? 'none');
+        } catch (_) {
+          // The palm part still works; the real-person row just shows what we knew.
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _config = c;
+          _status = s;
+          _payments = p;
+          _humanStatus = human;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
     }
@@ -95,8 +121,11 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Turn off palm pay?'),
-        content: const Text('Your palm details are destroyed and no shop can charge you with your palm. You can set it up again later.'),
+        title: const Text('Turn off ZendID?'),
+        content: const Text(
+          'Your palm details are destroyed and no shop can charge you with your palm. '
+          'Your real-person check mark stays. You can set ZendID up again later.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Turn off')),
@@ -108,7 +137,9 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
       final tx = await _svc!.api.deletePrepare();
       final e = await _svc!.expectation();
       await _svc!.signAndSubmit(tx, 'delete', (b) => verifyZiroDelete(b, expectation: e));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Palm pay is off and your palm details are gone.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ZendID is off and your palm details are gone.')));
+      }
     });
   }
 
@@ -120,24 +151,200 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
         }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Palm pay is paused. We'll look into this payment and get back to you.")),
+            const SnackBar(content: Text("ZendID is paused. We'll look into this payment and get back to you.")),
           );
         }
       });
 
   Future<void> _open(Widget screen) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
-    _load();
+    await pushZendSlide(context, screen);
+    if (mounted) await _load();
   }
 
-  /// The palm study is separate from palm pay and works while palm pay is off.
-  Widget _studyTile() => ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Palm study'),
-        subtitle: const Text('Share images of your palms to help build palm pay'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PalmStudyScreen())),
+  Future<void> _checkHuman() => _open(const HumanVerificationScreen());
+
+  Future<void> _addPalms() async {
+    if (ZendFeatures.humanBadge && !_human) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Do the selfie check first. Then you can add your palms.")),
       );
+      return;
+    }
+    await _open(PalmPayEnrollScreen(svc: _svc!));
+  }
+
+  /// "Set up ZendID": the selfie check if it's still needed, then straight on to the palms.
+  Future<void> _setUp() async {
+    if (ZendFeatures.humanBadge && !_human) {
+      await _checkHuman();
+      if (!mounted || !_human) return;
+    }
+    if (_config?.enabled == true) await _open(PalmPayEnrollScreen(svc: _svc!));
+  }
+
+  // ── rows ──
+
+  Widget _humanTile() {
+    final (String subtitle, String chip, bool cta) = switch (_humanStatus) {
+      'active' => ('Your check mark shows next to your name', 'Done', false),
+      'needs_recheck' || 'expired' || 'revoked' => ('Check again to bring back your check mark', 'Check again', true),
+      _ => ('A quick selfie check. No ID needed.', 'Start', true),
+    };
+    return ZendSettingsTile(
+      icon: PhosphorIconsRegular.sealCheck,
+      label: "You're a real person",
+      subtitle: subtitle,
+      trailing: ZendStatusChip(chip, highlight: cta),
+      onTap: _busy ? null : _checkHuman,
+    );
+  }
+
+  Widget _palmsStepTile() {
+    final ready = !ZendFeatures.humanBadge || _human;
+    return ZendSettingsTile(
+      icon: PhosphorIconsRegular.handPalm,
+      label: 'Add your palms',
+      subtitle: 'Scan both palms, then choose a PIN and your limits',
+      trailing: ZendStatusChip(ready ? 'Start' : 'Step 2', highlight: ready),
+      onTap: _busy ? null : _addPalms,
+    );
+  }
+
+  /// The palm study is separate from ZendID and works while ZendID is off.
+  Widget _studyTile() => ZendSettingsTile(
+        icon: PhosphorIconsRegular.flask,
+        label: 'Palm study',
+        subtitle: 'Share images of your palms to help make ZendID better',
+        onTap: () => pushZendSlide(context, const PalmStudyScreen()),
+      );
+
+  Widget _intro(String title, String body) {
+    final zt = ZendTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(fontFamily: 'Geist', color: zt.textPrimary, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+          const SizedBox(height: 8),
+          Text(body, style: TextStyle(fontFamily: 'Geist', color: zt.textSecondary, fontSize: 15, height: 1.4)),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _notAvailable() => [
+        _intro(
+          'ZendID is coming',
+          "Paying at shops with your palm isn't ready yet. "
+              "${ZendFeatures.humanBadge ? "You can already show you're a real person, and help" : 'Meanwhile you can help'} build it.",
+        ),
+        ZendSettingsGroup(children: [
+          if (ZendFeatures.humanBadge) _humanTile(),
+          _studyTile(),
+        ]),
+      ];
+
+  List<Widget> _notSetUp() {
+    final steps = ZendFeatures.humanBadge;
+    return [
+      _intro(
+        'Set up ZendID',
+        'At shops that take ZendID, hold up your palm to pay from your Zend. No phone needed. '
+            'You choose the limits and when your PIN is asked.',
+      ),
+      ZendSettingsGroup(
+        label: steps ? 'Two quick steps' : null,
+        children: [
+          if (steps) _humanTile(),
+          _palmsStepTile(),
+        ],
+      ),
+      const SizedBox(height: 24),
+      PrimaryButton(
+        label: steps && !_human ? 'Set up ZendID' : 'Add your palms',
+        onPressed: _busy ? null : _setUp,
+      ),
+      ZendSettingsGroup(label: 'Help build it', children: [_studyTile()]),
+    ];
+  }
+
+  List<Widget> _setUpBody(ZiroCustomerStatus s, ZiroConfig c) {
+    final zt = ZendTheme.of(context);
+    return [
+      ZendSettingsGroup(
+        gap: 0,
+        children: [
+          ZendSettingsToggle(
+            icon: PhosphorIconsRegular.handPalm,
+            label: s.isOn ? 'ZendID is on' : 'ZendID is paused',
+            subtitle: s.isOn ? 'Shops can take payments with your palm, within your limits.' : ZiroCopy.paused,
+            value: s.isOn,
+            onChanged: _busy ? null : (on) => _pause(!on),
+          ),
+        ],
+      ),
+      ZendSettingsGroup(
+        label: 'Paying at shops',
+        children: [
+          ZendSettingsTile(
+            icon: PhosphorIconsRegular.gauge,
+            label: 'Limits',
+            subtitle: 'No PIN up to ${s.noPinMaxLabel} · ${s.perPaymentMaxLabel} a payment · ${s.dailyMaxLabel} a day',
+            onTap: _busy ? null : () => _open(PalmPayLimitsScreen(svc: _svc!, status: s, config: c)),
+          ),
+          ZendSettingsTile(
+            icon: PhosphorIconsRegular.scan,
+            label: 'Scan your palms again',
+            subtitle: 'Do this after an app update so shops recognise you',
+            onTap: _busy ? null : () => _open(PalmPayRescanScreen(svc: _svc!)),
+          ),
+          ZendSettingsTile(
+            icon: PhosphorIconsRegular.password,
+            label: 'Change ZendID PIN',
+            onTap: _busy ? null : () => _open(PalmPayPinChangeScreen(svc: _svc!)),
+          ),
+        ],
+      ),
+      ZendSettingsGroup(
+        label: 'More',
+        children: [
+          if (ZendFeatures.humanBadge) _humanTile(),
+          _studyTile(),
+          ZendSettingsTile(
+            icon: PhosphorIconsRegular.trash,
+            label: 'Turn off and delete',
+            subtitle: 'Destroys your palm details',
+            destructive: true,
+            onTap: _busy ? null : _delete,
+          ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      const ZendSettingsLabel('Paid with your palm'),
+      const SizedBox(height: 8),
+      if (_payments.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text('Payments you make with your palm show here.', style: ZendTextStyles.caption.copyWith(color: zt.textSecondary)),
+        )
+      else
+        ZendSettingsGroup(
+          gap: 0,
+          children: [
+            for (final p in _payments)
+              ZendSettingsTile(
+                icon: PhosphorIconsRegular.storefront,
+                label: '${p.amountLabel} at ${p.merchant}',
+                subtitle: '${p.createdAt?.toLocal().toString().substring(0, 16) ?? ''}${p.pinUsed ? ' · PIN used' : ''}',
+                trailing: p.disputed
+                    ? const ZendStatusChip('Being checked')
+                    : TextButton(onPressed: _busy ? null : () => _wasntMe(p), child: const Text("Wasn't me")),
+              ),
+          ],
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,77 +356,15 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
       body = ZendErrorState(title: _error!, subtitle: '', onRetry: _load);
     } else if (c == null) {
       body = const Center(child: ZendLoader());
-    } else if (!c.enabled) {
-      body = ListView(padding: const EdgeInsets.all(24), children: [
-        Text("Palm pay isn't available yet", style: TextStyle(color: zt.textPrimary, fontSize: 26, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text('Check back soon. Meanwhile you can help build it.', style: TextStyle(color: zt.textSecondary, fontSize: 15)),
-        const SizedBox(height: 16),
-        _studyTile(),
-      ]);
-    } else if (s == null || !s.isSetUp) {
-      body = ListView(padding: const EdgeInsets.all(24), children: [
-        Text('Pay with your palm', style: TextStyle(color: zt.textPrimary, fontSize: 28, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(
-          'At shops with Ziro, hold up your palm to pay from your Zend. No phone needed. '
-          'You choose the limits and when your PIN is asked.',
-          style: TextStyle(color: zt.textSecondary, fontSize: 15),
-        ),
-        const SizedBox(height: 32),
-        PrimaryButton(label: 'Set up palm pay', onPressed: () => _open(PalmPayEnrollScreen(svc: _svc!))),
-        const SizedBox(height: 24),
-        _studyTile(),
-      ]);
     } else {
+      final children = !c.enabled
+          ? _notAvailable()
+          : (s == null || !s.isSetUp)
+              ? _notSetUp()
+              : _setUpBody(s, c);
       body = RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          ListTile(
-            title: Text(s.isOn ? 'Palm pay is on' : 'Palm pay is paused'),
-            subtitle: Text(s.isOn ? 'Shops with Ziro can take payments with your palm.' : ZiroCopy.paused),
-          ),
-          ListTile(
-            title: const Text('Limits'),
-            subtitle: Text('No PIN up to ${s.noPinMaxLabel} · ${s.perPaymentMaxLabel} a payment · ${s.dailyMaxLabel} a day'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : () => _open(PalmPayLimitsScreen(svc: _svc!, status: s, config: c)),
-          ),
-          ListTile(
-            title: const Text('Scan your palms again'),
-            subtitle: const Text('Do this after an app update so shops recognise you. Your PIN and limits stay.'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : () => _open(PalmPayRescanScreen(svc: _svc!)),
-          ),
-          ListTile(
-            title: const Text('Change Ziro PIN'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : () => _open(PalmPayPinChangeScreen(svc: _svc!)),
-          ),
-          SwitchListTile(
-            title: const Text('Palm pay'),
-            value: s.isOn,
-            onChanged: _busy ? null : (on) => _pause(!on),
-          ),
-          ListTile(
-            title: Text('Turn off and delete', style: TextStyle(color: zt.destructive)),
-            onTap: _busy ? null : _delete,
-          ),
-          _studyTile(),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text('Palm payments', style: TextStyle(color: zt.textSecondary)),
-          ),
-          for (final p in _payments)
-            ListTile(
-              title: Text('${p.amountLabel} at ${p.merchant}'),
-              subtitle: Text('${p.createdAt?.toLocal().toString().substring(0, 16) ?? ''}${p.pinUsed ? ' · PIN used' : ''}'),
-              trailing: p.disputed
-                  ? const Text('Being checked')
-                  : TextButton(onPressed: _busy ? null : () => _wasntMe(p), child: const Text("Wasn't me")),
-            ),
-        ]),
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: children),
       );
     }
     return Scaffold(
@@ -227,7 +372,7 @@ class _PalmPayScreenState extends State<PalmPayScreen> {
       appBar: AppBar(
         backgroundColor: zt.bgPrimary,
         elevation: 0,
-        title: Text('Palm pay', style: TextStyle(color: zt.textPrimary)),
+        title: Text('ZendID', style: TextStyle(fontFamily: 'Geist', fontWeight: FontWeight.w700, color: zt.textPrimary)),
         iconTheme: IconThemeData(color: zt.textPrimary),
       ),
       body: SafeArea(child: body),
@@ -470,7 +615,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
         ),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Palm pay is on')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ZendID is on')));
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() {
@@ -492,15 +637,15 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
           // DRAFT for counsel review (R13.3). Replace with approved text and bump kZiroConsentVersion.
           Text(
             '• We read the lines of both palms with your camera and turn them into numbers. Photos never leave your phone.\n'
-            '• Those numbers are locked so only Zend\'s secure matching system can read them, and kept until you turn palm pay off.\n'
-            '• Turning palm pay off destroys them for good.\n'
+            '• Those numbers are locked so only Zend\'s secure matching system can read them, and kept until you turn ZendID off.\n'
+            '• Turning ZendID off destroys them for good.\n'
             '• You set the limits. Shops can never take more than you allow.\n'
             '• You can also add your face to make matching more accurate. This is optional.',
             style: TextStyle(color: zt.textPrimary, fontSize: 15, height: 1.5),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('I agree to Zend reading my palms for palm pay'),
+            title: const Text('I agree to Zend reading my palms for ZendID'),
             value: _agree,
             onChanged: (v) => setState(() => _agree = v),
           ),
@@ -526,10 +671,10 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
       case _E.pin:
       case _E.confirmPin:
         body = Column(children: [
-          Text(_step == _E.pin ? 'Choose a 4-digit Ziro PIN' : 'Enter it again',
+          Text(_step == _E.pin ? 'Choose a 4-digit ZendID PIN' : 'Enter it again',
               style: TextStyle(color: zt.textPrimary, fontSize: 22, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          Text('This is only for palm pay. Don\'t use your Zend PIN.', style: TextStyle(color: zt.textSecondary)),
+          Text('This is only for paying with your palm. Don\'t use your Zend PIN.', style: TextStyle(color: zt.textSecondary)),
           if (_error != null) ...[const SizedBox(height: 8), Text(_error!, style: TextStyle(color: zt.destructive))],
           const Spacer(),
           ZiroPinPad(key: ValueKey(_step), shuffle: false, onComplete: _step == _E.pin ? _firstPin : _secondPin),
@@ -543,7 +688,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
           busy: _step == _E.saving,
           onChanged: (l) => setState(() => _limits = l),
           onSave: _save,
-          saveLabel: 'Turn on palm pay',
+          saveLabel: 'Turn on ZendID',
         );
     }
     return Scaffold(
@@ -807,7 +952,7 @@ class _PalmPayPinChangeScreenState extends State<PalmPayPinChangeScreen> {
       final e = await widget.svc.expectation();
       await widget.svc.signAndSubmit(tx, 'commitment', (b) => verifyZiroCommitment(b, expectation: e, commitment: zUnhex(receipt.commitmentHex)));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your Ziro PIN is changed')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your ZendID PIN is changed')));
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() {
@@ -829,7 +974,7 @@ class _PalmPayPinChangeScreenState extends State<PalmPayPinChangeScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(children: [
-            Text(_first == null ? 'New Ziro PIN' : 'Enter it again',
+            Text(_first == null ? 'New ZendID PIN' : 'Enter it again',
                 style: TextStyle(color: zt.textPrimary, fontSize: 22, fontWeight: FontWeight.w600)),
             if (_error != null) ...[const SizedBox(height: 8), Text(_error!, style: TextStyle(color: zt.destructive))],
             const Spacer(),
