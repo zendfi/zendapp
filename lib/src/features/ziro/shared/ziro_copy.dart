@@ -8,7 +8,7 @@ import '../../../models/api_exceptions.dart';
 
 abstract final class ZiroCopy {
   static const failed = "That didn't go through. Try again.";
-  static const holdPalm = 'Hold your palm up to the screen';
+  static const holdPalm = 'Hold up either palm';
   static const handsLength = 'Hold your palm about 20 cm from the camera';
   static const holdStill = 'Hold still';
   static const checking = "Checking it's you";
@@ -20,12 +20,6 @@ abstract final class ZiroCopy {
   static const notReady = "ZendID isn't ready yet. Try again in a moment.";
   static const paid = 'Paid';
   static String thanks(String firstName) => 'Thanks, $firstName';
-  static const useTag = 'Use my @name';
-  static const tagHint = 'yourname';
-  static const tagTitle = 'Type your @name';
-  static const tagBody = "Then show both palms. We'll check they're yours.";
-  static const bothPalms = 'Now show your other palm';
-  static const tagNotFound = "That didn't match. Try again, or pay with your Zend QR code.";
   static const nextCustomer = 'Next customer';
   static const notYou = 'Not you? Cancel';
   static const safetyStop =

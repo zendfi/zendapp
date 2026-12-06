@@ -1,5 +1,7 @@
-/// The till (R5, design §5.3): amount → customer view → colour flash → PIN when
-/// asked → Paid. The phone faces the customer from "Charge" until "Paid".
+/// The till (R5, design §5.3): amount → the customer holds up either palm → ZendID PIN →
+/// Paid. Any camera: the cashier can point the back camera, or turn the screen to the
+/// customer. A shop scan always asks for the PIN, so there's no colour flash and no typed
+/// @name (an @name is public, so it would let anyone aim palm checks at one person).
 library;
 
 import 'dart:async';
@@ -24,7 +26,7 @@ import '../shared/ziro_service.dart';
 import '../shared/ziro_study_bundle.dart';
 import 'ziro_activity.dart';
 
-enum _Step { amount, tag, starting, palm, flash, checking, pin, settling, paid, notFound, failed }
+enum _Step { amount, starting, palm, checking, pin, settling, paid, notFound, failed }
 
 class ZiroTill extends StatefulWidget {
   const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config});
@@ -42,19 +44,14 @@ class _ZiroTillState extends State<ZiroTill> {
   String _amount = '';
   String _guide = ZiroCopy.holdPalm;
   String _message = '';
-  Color _flash = Colors.white;
   ZiroCharge? _charge;
   ZiroChallenge? _challenge;
   ZiroPinRequired? _pinAsk;
   ZiroSettled? _settled;
-  /// The customer chose to type their Zend tag (1:1 check of both palms).
-  String? _tag;
-  final _tagCtl = TextEditingController();
   CapturedEvent? _lastCapture;
   int _scans = 0;
   StreamSubscription<ZiroVisionEvent>? _sub;
-  /// Back by default. Only the front camera can do the colour flash; with the back camera
-  /// every payment needs the customer's PIN.
+  /// Back by default (the cashier points it at the palm); the front camera works the same.
   CameraFacing _facing = CameraFacing.back;
   bool _switching = false;
   double _progress = 0;
@@ -74,7 +71,6 @@ class _ZiroTillState extends State<ZiroTill> {
   @override
   void dispose() {
     _sub?.cancel();
-    _tagCtl.dispose();
     _svc.vision.stopCapture().ignore();
     WakelockPlus.disable().ignore();
     super.dispose();
@@ -108,7 +104,7 @@ class _ZiroTillState extends State<ZiroTill> {
     setState(() => _step = _Step.starting);
     try {
       await WakelockPlus.enable();
-      final charge = await _svc.api.createCharge(deviceId: widget.device.deviceId, currency: _currency, value: _amount, customerTag: _tag);
+      final charge = await _svc.api.createCharge(deviceId: widget.device.deviceId, currency: _currency, value: _amount);
       final ch = await _svc.challenge(charge, widget.device, widget.merchant.payoutAddress);
       _charge = charge;
       _challenge = ch;
@@ -131,17 +127,15 @@ class _ZiroTillState extends State<ZiroTill> {
       _guide = ZiroCopy.holdPalm;
       _progress = 0;
     });
-    // A tag check reads both palms (each must match), then the flash.
-    final tag = _tag != null;
+    // One palm, either hand. No colours: the PIN is the check at a shop, so the screen doesn't
+    // flash and the till can face either way.
     await _svc.vision.startCapture(
       mode: CaptureMode.pay,
-      colours: ch.colours,
       colourMs: ch.colourMs,
-      allHands: tag,
       // Crops stay on this phone unless the payer opted in to share them (core says so after
       // the payment; they're then sealed to the study and the copies here are dropped).
       samples: true,
-      timeout: Duration(seconds: tag ? 40 : 25),
+      timeout: const Duration(seconds: 25),
     );
   }
 
@@ -173,44 +167,14 @@ class _ZiroTillState extends State<ZiroTill> {
           });
         }
       case HandDoneEvent():
-        if (_step == _Step.palm) {
-          setState(() {
-            _progress = 0;
-            _guide = ZiroCopy.bothPalms;
-          });
-        }
       case ReadyForFlashEvent():
-        _runFlash();
+        break; // one palm and no flash at a shop
       case CapturedEvent():
         _scan(e);
       case ErrorEvent(:final rawCode):
         _fail(ziroCameraErrorCopy(rawCode));
     }
   }
-
-  Future<void> _paint(Color c) async {
-    setState(() => _flash = c);
-    await WidgetsBinding.instance.endOfFrame;
-  }
-
-  /// White first (the neutral reference), then each colour for its slot, telling the
-  /// plugin right after each paint so it can line frames up with colours.
-  Future<void> _runFlash() async {
-    final ch = _challenge!;
-    setState(() => _step = _Step.flash);
-    await _paint(Colors.white);
-    await _svc.vision.flashShown(-1);
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    for (var i = 0; i < ch.colours.length; i++) {
-      await _paint(_hex(ch.colours[i]));
-      await _svc.vision.flashShown(i);
-      await Future<void>.delayed(Duration(milliseconds: ch.colourMs));
-    }
-    await _paint(Colors.white);
-    if (mounted && _step == _Step.flash) setState(() => _step = _Step.checking);
-  }
-
-  static Color _hex(String h) => Color(0xFF000000 | int.parse(h.substring(1), radix: 16));
 
   Future<void> _scan(CapturedEvent cap) async {
     _lastCapture = cap;
@@ -235,10 +199,7 @@ class _ZiroTillState extends State<ZiroTill> {
           _step = _Step.pin;
         });
       case ZiroNotFound(:final retryAllowed):
-        if (_tag != null) {
-          // Same words whatever failed (wrong palm, no palm pay, on hold): nothing about the person.
-          _fail(ZiroCopy.tagNotFound);
-        } else if (retryAllowed && _scans < 2) {
+        if (retryAllowed && _scans < 2) {
           await _startCapture();
         } else {
           setState(() => _step = _Step.notFound);
@@ -358,9 +319,7 @@ class _ZiroTillState extends State<ZiroTill> {
       _pinAsk = null;
       _settled = null;
       _message = '';
-      _tag = null;
       _lastCapture = null; // drops the palm crops
-      _tagCtl.clear();
     });
   }
 
@@ -369,10 +328,7 @@ class _ZiroTillState extends State<ZiroTill> {
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
-    if (_step == _Step.flash) {
-      return ColoredBox(color: _flash, child: const SizedBox.expand());
-    }
-    final customerFacing = _step != _Step.amount && _step != _Step.tag;
+    final customerFacing = _step != _Step.amount;
     return Scaffold(
       backgroundColor: customerFacing ? Colors.black : zt.bgPrimary,
       appBar: customerFacing
@@ -391,7 +347,7 @@ class _ZiroTillState extends State<ZiroTill> {
                 ),
               ],
             ),
-      body: SafeArea(child: customerFacing ? _customer(context) : (_step == _Step.tag ? _tagView(context) : _amountView(context))),
+      body: SafeArea(child: customerFacing ? _customer(context) : _amountView(context)),
     );
   }
 
@@ -427,54 +383,8 @@ class _ZiroTillState extends State<ZiroTill> {
             label: ZiroCopy.charge(_amountShown),
             onPressed: (double.tryParse(_amount) ?? 0) > 0 ? _charge_ : null,
           ),
-          TextButton(
-            onPressed: (double.tryParse(_amount) ?? 0) > 0 ? () => setState(() => _step = _Step.tag) : null,
-            child: Text(ZiroCopy.useTag, style: TextStyle(color: zt.textPrimary)),
-          ),
         ],
       ),
-    );
-  }
-
-  /// The customer types their Zend tag; the palm is then checked against that person only.
-  Widget _tagView(BuildContext context) {
-    final zt = ZendTheme.of(context);
-    void go() {
-      final t = _tagCtl.text.trim().replaceFirst(RegExp('^@'), '');
-      if (t.isEmpty) return;
-      _tag = t;
-      _charge_();
-    }
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Spacer(),
-        Text(_amountShown, textAlign: TextAlign.center, style: TextStyle(color: zt.textPrimary, fontSize: 40, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 24),
-        Text(ZiroCopy.tagTitle, style: TextStyle(color: zt.textPrimary, fontSize: 22, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        Text(ZiroCopy.tagBody, style: TextStyle(color: zt.textSecondary)),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _tagCtl,
-          autofocus: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          textInputAction: TextInputAction.go,
-          onSubmitted: (_) => go(),
-          style: TextStyle(color: zt.textPrimary, fontSize: 20),
-          decoration: InputDecoration(prefixText: '@', hintText: ZiroCopy.tagHint),
-        ),
-        const Spacer(),
-        PrimaryButton(label: 'Continue', onPressed: go),
-        TextButton(
-          onPressed: () => setState(() {
-            _step = _Step.amount;
-            _tagCtl.clear();
-          }),
-          child: Text('Back', style: TextStyle(color: zt.textPrimary)),
-        ),
-      ]),
     );
   }
 
@@ -523,7 +433,7 @@ class _ZiroTillState extends State<ZiroTill> {
           const SizedBox(height: 14),
           Text(_guide, style: white.copyWith(fontSize: 22, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text(ziroCameraNote(_facing, till: true) ?? ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),
+          Text(ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),
         ]);
       case _Step.pin:
         final d = _pinAsk?.display;
@@ -577,19 +487,6 @@ class _ZiroTillState extends State<ZiroTill> {
           Text(ZiroCopy.notFound, style: white.copyWith(fontSize: 24, fontWeight: FontWeight.w600)),
           const SizedBox(height: 24),
           PrimaryButton(label: ZiroCopy.tryAgain, onPressed: _charge_),
-          const SizedBox(height: 12),
-          // Not found by palm alone: a typed tag turns it into a 1:1 check of both palms.
-          OutlinedButton(
-            onPressed: () {
-              _svc.api.cancelCharge(_charge!.chargeId).ignore();
-              setState(() {
-                _charge = null;
-                _challenge = null;
-                _step = _Step.tag;
-              });
-            },
-            child: const Text(ZiroCopy.useTag, style: white),
-          ),
           const SizedBox(height: 12),
           OutlinedButton(
             onPressed: () {

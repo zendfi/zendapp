@@ -250,8 +250,8 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
     return [
       _intro(
         'Set up ZendID',
-        'At shops that take ZendID, hold up your palm to pay from your Zend. No phone needed. '
-            'You choose the limits and when your PIN is asked.',
+        'At shops that take ZendID, hold up your palm and enter your ZendID PIN to pay from your Zend. '
+            'No card, no phone. You choose the limits.',
       ),
       ZendSettingsGroup(
         label: steps ? 'Two quick steps' : null,

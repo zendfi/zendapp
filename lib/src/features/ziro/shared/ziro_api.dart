@@ -118,13 +118,11 @@ class ZiroApi {
     required String currency,
     required String value,
     String? note,
-    String? customerTag,
   }) async => ZiroCharge(
     await _call('POST', '/charges', {
       'device_id': deviceId,
       'amount': {'currency': currency, 'value': value},
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-      if (customerTag != null && customerTag.trim().isNotEmpty) 'customer_tag': customerTag.trim(),
     }),
   );
 
