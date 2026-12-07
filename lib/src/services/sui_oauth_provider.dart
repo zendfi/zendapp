@@ -6,7 +6,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/digests/sha256.dart';
 
-import 'sui_zklogin_service.dart' show SuiOAuthProvider, SuiOAuthTokens;
+import 'sui_zklogin_service.dart' show SuiOAuthProvider, SuiOAuthRedirectProvider, SuiOAuthTokens;
 
 /// Which OAuth response type to use.
 ///
@@ -81,7 +81,7 @@ enum SuiOAuthPrompt {
 /// two different client ids therefore controls two different Sui addresses, and
 /// funds in one are not visible from the other. Every platform that must share
 /// an address has to send the same [clientId].
-class GoogleZkLoginOAuthProvider implements SuiOAuthProvider {
+class GoogleZkLoginOAuthProvider implements SuiOAuthProvider, SuiOAuthRedirectProvider {
   GoogleZkLoginOAuthProvider({
     required this.clientId,
     required this.redirectUri,
