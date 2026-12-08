@@ -66,6 +66,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var firstLabel: String?
     /// Held still, palm-side grace, spacing of kept frames (PalmGate.swift). Queue only.
     private let pace = PalmPace()
+    /// First-load step times for `prepare`, in ms. Queue only.
+    private var prepTimings: [String: Int] = [:]
 
     init(registrar: FlutterPluginRegistrar) {
         self.registrar = registrar
@@ -138,14 +140,18 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     }
     /// `withPalm` false: only the hand finder (for captures with `embed` false).
     private func prepare(withPalm: Bool, _ result: @escaping FlutterResult) {
+        func ms(_ t0: Date) -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
         do {
             if hands == nil {
+                var t0 = Date()
                 guard let path = asset("hand_landmarker.task") else { throw NSError(domain: "ziro", code: 1) }
                 let o = HandLandmarkerOptions()
                 o.baseOptions.modelAssetPath = path
                 o.runningMode = .video
                 o.numHands = 1
                 hands = try HandLandmarker(options: o)
+                prepTimings["hands_ms"] = ms(t0)
+                t0 = Date()
                 if let fp = asset("blaze_face_short_range.tflite") {
                     let fo = FaceDetectorOptions()
                     fo.baseOptions.modelAssetPath = fp
@@ -153,13 +159,18 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
                     faces = try? FaceDetector(options: fo)
                 }
                 if faces != nil { faceMatrix = Stub.matrix(seed: Stub.faceSeed, rows: 512) }
+                prepTimings["face_ms"] = ms(t0)
             }
             if withPalm && !palmLoaded {
+                var t0 = Date()
                 try loadPalm()
+                prepTimings["palm_load_ms"] = ms(t0)
                 // Warm the embedder on a blank crop so the first real frame is fast. Once.
+                t0 = Date()
                 _ = embedPalm([UInt8](repeating: 0, count: 224 * 224))
+                prepTimings["palm_warm_ms"] = ms(t0)
             }
-            let r: [String: Any?] = ["model_version": palmVersion, "face_model_version": faces != nil ? faceVersion : nil]
+            let r: [String: Any?] = ["model_version": palmVersion, "face_model_version": faces != nil ? faceVersion : nil, "timings_ms": prepTimings]
             DispatchQueue.main.async { result(r.compactMapValues { $0 ?? NSNull() }) }
         } catch {
             DispatchQueue.main.async { result(FlutterError(code: "model_failed", message: "\(error)", details: nil)) }

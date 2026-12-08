@@ -10,7 +10,11 @@ import 'web_backend_stub.dart' if (dart.library.js_interop) 'web_backend.dart';
 
 /// Result of [ZiroVision.prepare].
 class PrepareResult {
-  const PrepareResult({required this.modelVersion, this.faceModelVersion});
+  const PrepareResult({required this.modelVersion, this.faceModelVersion, this.timingsMs = const {}});
+
+  /// How long each loading step took the first time it ran, in ms (`hands_gpu_ms`,
+  /// `palm_load_ms`, …). Sent with scans, so slow loading shows in the enclave's scan log.
+  final Map<String, int> timingsMs;
 
   /// Palm model version, for example `palm-0` (stub) or `palm-1`.
   final String modelVersion;
@@ -245,9 +249,15 @@ class ZiroVision {
     final r = kIsWeb
         ? await _web.prepare(palmModel: palmModel)
         : await _method.invokeMapMethod<String, Object?>('prepare', {'palm_model': palmModel});
+    final t = r?['timings_ms'];
     return PrepareResult(
       modelVersion: r?['model_version'] as String? ?? 'palm-0',
       faceModelVersion: r?['face_model_version'] as String?,
+      timingsMs: {
+        if (t is Map)
+          for (final e in t.entries)
+            if (e.value is num) '${e.key}': (e.value as num).toInt(),
+      },
     );
   }
 

@@ -92,24 +92,32 @@ class ZiroWebBackend {
   /// model), for captures with `embed: false`.
   Future<Map<String, Object?>> prepare({bool palmModel = true}) async {
     try {
+      // First-load step times (ms); later calls find everything loaded and add nothing.
+      var sw = Stopwatch()..start();
       final s = await _load();
+      _timings.putIfAbsent('module_ms', () => sw.elapsedMilliseconds);
+      sw = Stopwatch()..start();
       await s.prepare().toDart;
+      _timings.putIfAbsent('hands_ms', () => sw.elapsedMilliseconds);
       _engine.prepare();
-      if (!palmModel) return {'model_version': _engine.palmVersion, 'face_model_version': null};
+      if (!palmModel) return {'model_version': _engine.palmVersion, 'face_model_version': null, 'timings_ms': {..._timings}};
       // The real palm model if it's deployed; otherwise the stub. A model that fails its
       // hash check throws (model_failed) rather than quietly falling back.
+      sw = Stopwatch()..start();
       final version = (await s.prepareEmbedder().toDart)?.toDart;
+      _timings.putIfAbsent('palm_ms', () => sw.elapsedMilliseconds);
       if (version != null) {
         // About 0.5–2 s a crop in a browser, so the 3 sharpest per hand (phones use 8).
         _engine.useModel((crop) async => (await s.embed(crop.toJS).toDart).toDart, version, crops: 3);
       }
-      return {'model_version': _engine.palmVersion, 'face_model_version': null};
+      return {'model_version': _engine.palmVersion, 'face_model_version': null, 'timings_ms': {..._timings}};
     } catch (e) {
       throw _err(e, 'model_failed');
     }
   }
 
   String _facing = 'front';
+  final _timings = <String, int>{};
 
   Future<Map<String, Object?>> openPreview(String facing) async {
     try {

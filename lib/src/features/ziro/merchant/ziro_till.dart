@@ -61,6 +61,11 @@ class _ZiroTillState extends State<ZiroTill> {
   bool _ready = false;
   String? _code;
   bool _done = false;
+  // For the scan log: what loading the hand finder cost, how long this screen waited for it, and
+  // how long the palm took to read.
+  PrepareResult? _prep;
+  int? _waitMs;
+  final _captureClock = Stopwatch();
   final _pinKey = GlobalKey<ZiroPinPadState>();
   /// Polls the charge while it's open: the customer may pay from their own phone instead.
   Timer? _poll;
@@ -174,9 +179,14 @@ class _ZiroTillState extends State<ZiroTill> {
     });
     // Only the hand finder: the enclave reads the crops with its own model. Usually loaded
     // already (Ziro's home screen starts it); without it the camera would see no hands.
-    await _svc.vision.prepare(palmModel: false);
+    final wait = Stopwatch()..start();
+    _prep = await _svc.vision.prepare(palmModel: false);
+    _waitMs ??= wait.elapsedMilliseconds;
     if (!mounted) return;
     setState(() => _ready = true);
+    _captureClock
+      ..reset()
+      ..start();
     // One palm, either hand. No colours: the PIN is the check at a shop, so the screen doesn't
     // flash and the till can face either way.
     await _svc.vision.startCapture(
@@ -240,7 +250,8 @@ class _ZiroTillState extends State<ZiroTill> {
     _scans++;
     // The tick shows for a moment while the scan is already on its way.
     setState(() => _done = true);
-    final scan = _svc.scan(_charge!, widget.device, _challenge!, cap);
+    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds);
+    final scan = _svc.scan(_charge!, widget.device, _challenge!, cap, diag: diag);
     scan.ignore();
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;

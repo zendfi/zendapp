@@ -101,6 +101,8 @@ class CaptureSession(
     private var firstLabel: String? = null
     /** Held still, palm-side grace, spacing of kept frames (PalmGate.kt). */
     private val pace = PalmPace()
+    /** First-load step times for [prepare], in ms. */
+    private val prepTimings = linkedMapOf<String, Long>()
 
     private fun assetPath(name: String) =
         FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("packages/ziro_vision/assets/models/$name")
@@ -110,31 +112,44 @@ class CaptureSession(
     /** [palmModel] false: only the hand finder (for captures with `embed` false). */
     @Synchronized
     fun prepare(palmModel: Boolean = true): Map<String, Any?> {
+        // How long each step took the first time it ran (ms), sent with scans for the enclave log.
+        fun ms(t0: Long) = SystemClock.elapsedRealtime() - t0
         if (hands == null) {
             val base = BaseOptions.builder().setModelAssetPath(assetPath("hand_landmarker.task"))
+            var t0 = SystemClock.elapsedRealtime()
             hands = try {
                 HandLandmarker.createFromOptions(ctx, HandLandmarker.HandLandmarkerOptions.builder()
                     .setBaseOptions(base.setDelegate(Delegate.GPU).build())
                     .setRunningMode(RunningMode.VIDEO).setNumHands(1).build())
+                    .also { prepTimings["hands_gpu_ms"] = ms(t0) }
             } catch (_: Exception) {
+                prepTimings["hands_gpu_failed_ms"] = ms(t0)
+                t0 = SystemClock.elapsedRealtime()
                 HandLandmarker.createFromOptions(ctx, HandLandmarker.HandLandmarkerOptions.builder()
                     .setBaseOptions(BaseOptions.builder().setModelAssetPath(assetPath("hand_landmarker.task")).setDelegate(Delegate.CPU).build())
                     .setRunningMode(RunningMode.VIDEO).setNumHands(1).build())
+                    .also { prepTimings["hands_cpu_ms"] = ms(t0) }
             }
+            t0 = SystemClock.elapsedRealtime()
             faceAvailable = try {
                 faces = FaceDetector.createFromOptions(ctx, FaceDetector.FaceDetectorOptions.builder()
                     .setBaseOptions(BaseOptions.builder().setModelAssetPath(assetPath("blaze_face_short_range.tflite")).build())
                     .setRunningMode(RunningMode.VIDEO).build())
                 true
             } catch (_: Exception) { false }
+            prepTimings["face_ms"] = ms(t0)
         }
         if (palmModel && !palm.loaded) {
+            var t0 = SystemClock.elapsedRealtime()
             palm.load()
+            prepTimings["palm_load_ms"] = ms(t0)
             // Warm the embedder on a blank crop so the first real frame is fast. Once.
+            t0 = SystemClock.elapsedRealtime()
             palm.embed(ByteArray(ImageMath.ROI * ImageMath.ROI))
+            prepTimings["palm_warm_ms"] = ms(t0)
         }
         if (faceAvailable) face.load()
-        return mapOf("model_version" to palm.version, "face_model_version" to if (faceAvailable) face.version else null)
+        return mapOf("model_version" to palm.version, "face_model_version" to if (faceAvailable) face.version else null, "timings_ms" to HashMap(prepTimings))
     }
 
     fun openPreview(owner: LifecycleOwner, requested: String, reply: (Map<String, Any?>?, String?) -> Unit) {

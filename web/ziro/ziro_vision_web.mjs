@@ -6,7 +6,8 @@
 // Web tills can't prove their camera is genuine, so the enclave asks for the customer's PIN
 // on every payment they take.
 
-import { FilesetResolver, HandLandmarker } from './vendor/vision_bundle.mjs';
+// Versioned paths (tool/fetch_ziro_assets.sh): cached for a year, a new version is a new path.
+import { FilesetResolver, HandLandmarker } from './vendor/tasks-vision-1.2.3/vision_bundle.mjs';
 
 const BASE = new URL('.', import.meta.url).href;
 const MAX_SIDE = 640;
@@ -56,10 +57,10 @@ export function prepare() {
   if (landmarker) return Promise.resolve(true);
   // Concurrent callers share one load (two loads meant two models on the GPU).
   preparing ??= (async () => {
-    const fileset = await FilesetResolver.forVisionTasks(BASE + 'vendor/wasm');
+    const fileset = await FilesetResolver.forVisionTasks(BASE + 'vendor/tasks-vision-1.2.3/wasm');
     const make = (delegate) =>
       HandLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: BASE + 'vendor/hand_landmarker.task', delegate },
+        baseOptions: { modelAssetPath: BASE + 'vendor/hand_landmarker-fbc2a30080c3.task', delegate },
         runningMode: 'VIDEO',
         numHands: 1,
       });
@@ -94,12 +95,13 @@ export function prepareEmbedder() {
   ortLoading ??= (async () => {
     const meta = await fetch(BASE + 'models/palm_embedding.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!meta || !meta.model_version || !meta.onnx_sha256) return null;
-    const res = await fetch(BASE + 'models/palm_embedding.onnx');
+    // Keyed by its hash, so the year-long cache still picks up a new model.
+    const res = await fetch(BASE + 'models/palm_embedding.onnx?v=' + encodeURIComponent(meta.onnx_sha256));
     if (!res.ok) return null;
     const bytes = await res.arrayBuffer();
     if ((await sha256Hex(bytes)) !== meta.onnx_sha256) throw new Error('model_failed');
-    ort ??= await import('./vendor/ort/ort.wasm.min.mjs');
-    ort.env.wasm.wasmPaths = BASE + 'vendor/ort/';
+    ort ??= await import('./vendor/ort-1.22.0/ort.wasm.min.mjs');
+    ort.env.wasm.wasmPaths = BASE + 'vendor/ort-1.22.0/';
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
     const session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });

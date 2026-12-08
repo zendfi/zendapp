@@ -45,6 +45,10 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   bool _ready = false;
   String? _code;
   bool _done = false;
+  // For the scan log (ziroScanDiag).
+  PrepareResult? _prep;
+  int? _waitMs;
+  final _captureClock = Stopwatch();
   CameraFacing _facing = CameraFacing.front;
   bool _switching = false;
   ZiroSelfStart? _start;
@@ -131,9 +135,14 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
       _done = false;
     });
     // Usually already loaded (started when the screen opened).
-    await _s.vision.prepare(palmModel: false);
+    final wait = Stopwatch()..start();
+    _prep = await _s.vision.prepare(palmModel: false);
+    _waitMs ??= wait.elapsedMilliseconds;
     if (!mounted) return;
     setState(() => _ready = true);
+    _captureClock
+      ..reset()
+      ..start();
     // One palm, either hand; 2 crops go sealed to the enclave, which reads them with its own
     // model, so the phone's palm model doesn't run. No colour flash: the phone's own hardware
     // proof (or the PIN) is the check here.
@@ -184,7 +193,8 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   Future<void> _check(CapturedEvent cap) async {
     // The tick shows for a moment while the check is already on its way.
     setState(() => _done = true);
-    final check = _s.selfCheck(_start!, _device!, cap);
+    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds);
+    final check = _s.selfCheck(_start!, _device!, cap, diag: diag);
     check.ignore();
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;

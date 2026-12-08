@@ -1,6 +1,7 @@
 /// The ZendID card at the top of Settings: what ZendID is and whether it's set up.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -47,6 +48,9 @@ class _ZendIdSettingsCardState extends State<ZendIdSettingsCard> {
         s = human ? ZendIdState.partial : ZendIdState.unavailable;
       } else {
         final me = await svc.api.me();
+        // On a phone the hand finder ships in the app (nothing to download), so warm it for
+        // people who use ZendID; in a browser it's a download, so only once they open ZendID.
+        if (me.isOn && !kIsWeb) svc.vision.prepare(palmModel: false).ignore();
         s = me.isOn
             ? ZendIdState.on
             : me.isPaused

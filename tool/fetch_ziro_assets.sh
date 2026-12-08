@@ -4,6 +4,10 @@
 #
 #   tool/fetch_ziro_assets.sh          # both
 #   tool/fetch_ziro_assets.sh web      # web/ziro/vendor/ (MediaPipe tasks-vision + model, onnxruntime-web)
+#
+# Web files go in folders named by version (and the hand model by its hash), so browsers may
+# cache them for a year (vercel.json): a new version is a new path. web/ziro/ziro_vision_web.mjs
+# names the same paths; this script stops if they differ.
 #   tool/fetch_ziro_assets.sh native   # packages/ziro_vision/assets/models/hand_landmarker.task
 #
 # Run before `flutter build` (web.yml and the Android/iOS release workflows do).
@@ -54,20 +58,27 @@ fi
 
 if [[ "$what" == "all" || "$what" == "web" ]]; then
   out=web/ziro/vendor
-  mkdir -p "$out/wasm"
+  tv="tasks-vision-$TV_VERSION"
+  hand="hand_landmarker-${MODEL_SHA:0:12}.task"
+  ortdir="ort-$ORT_VERSION"
+  for p in "vendor/$tv/vision_bundle.mjs" "vendor/$tv/wasm" "vendor/$hand" "vendor/$ortdir/"; do
+    grep -qF "$p" web/ziro/ziro_vision_web.mjs || { echo "web/ziro/ziro_vision_web.mjs doesn't load $p; update it with the version" >&2; exit 1; }
+  done
+  rm -rf "$out"
+  mkdir -p "$out/$tv/wasm"
   fetch "$TV_URL" "$TV_SHA" "$tmp/tv.tgz"
   tar xzf "$tmp/tv.tgz" -C "$tmp"
-  cp "$tmp/package/vision_bundle.mjs" "$out/vision_bundle.mjs"
-  cp "$tmp/package/wasm/vision_wasm_internal.js" "$tmp/package/wasm/vision_wasm_internal.wasm" "$out/wasm/"
-  cp "$tmp/package/LICENSE" "$out/LICENSE" 2>/dev/null || true
-  cp "$model" "$out/hand_landmarker.task"
+  cp "$tmp/package/vision_bundle.mjs" "$out/$tv/vision_bundle.mjs"
+  cp "$tmp/package/wasm/vision_wasm_internal.js" "$tmp/package/wasm/vision_wasm_internal.wasm" "$out/$tv/wasm/"
+  cp "$tmp/package/LICENSE" "$out/$tv/LICENSE" 2>/dev/null || true
+  cp "$model" "$out/$hand"
   check "$PALM_ONNX_SHA" web/ziro/models/palm_embedding.onnx
   fetch "$ORT_URL" "$ORT_SHA" "$tmp/ort.tgz"
-  mkdir -p "$tmp/ort" "$out/ort"
+  mkdir -p "$tmp/ort" "$out/$ortdir"
   tar xzf "$tmp/ort.tgz" -C "$tmp/ort"
   for f in ort.wasm.min.mjs ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do
-    cp "$tmp/ort/package/dist/$f" "$out/ort/$f"
+    cp "$tmp/ort/package/dist/$f" "$out/$ortdir/$f"
   done
-  cp "$tmp/ort/package/LICENSE" "$out/ort/LICENSE" 2>/dev/null || true
+  cp "$tmp/ort/package/LICENSE" "$out/$ortdir/LICENSE" 2>/dev/null || true
   echo "web: $out (tasks-vision $TV_VERSION)"
 fi

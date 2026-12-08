@@ -71,6 +71,9 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
       if (c.enabled) {
         s = await _svc!.api.me();
         if (s.isSetUp) p = await _svc!.api.myPayments();
+        // Someone set up will likely pay or rescan next: load the hand finder now, so the
+        // scanner opens ready. Set-up loads its own (with the palm model) from its first screen.
+        if (s.isSetUp) _svc!.vision.prepare(palmModel: false).ignore();
       }
       var human = _humanStatus;
       if (ZendFeatures.humanBadge) {

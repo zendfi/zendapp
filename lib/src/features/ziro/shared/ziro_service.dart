@@ -39,6 +39,14 @@ const _kSelfRecord = 'ziro.self_device';
 /// on the customer's own phone.
 const kZiroOwnModel = 'palm-v3l-1';
 
+/// Timings for the enclave's scan log (only numbers: what loading, waiting and capture took, in
+/// ms). Nothing about the person.
+Map<String, Object> ziroScanDiag({PrepareResult? prep, int? waitMs, int? captureMs}) => {
+      'wait_ms': ?waitMs,
+      'capture_ms': ?captureMs,
+      if (prep != null && prep.timingsMs.isNotEmpty) 'prepare': prep.timingsMs,
+    };
+
 /// Crops of the one palm shown, per check (the enclave's `check_crops`; its shop calibration
 /// and the own-phone bar were both measured with this many).
 const kZiroCheckCrops = 2;
@@ -242,7 +250,7 @@ class ZiroService {
   /// Sends the capture for matching. Integrity is over sha256(challenge_id || nonce).
   /// The palm's crops go, sealed, to the enclave, whose own model reads them and searches
   /// everyone enrolled; the phone's own palm details aren't sent.
-  Future<ZiroScanResult> scan(ZiroCharge charge, ZiroDeviceRecord device, ZiroChallenge ch, CapturedEvent cap) async {
+  Future<ZiroScanResult> scan(ZiroCharge charge, ZiroDeviceRecord device, ZiroChallenge ch, CapturedEvent cap, {Map<String, Object>? diag}) async {
     final crops = [for (final p in cap.palms) ...p.crops].take(kZiroCheckCrops).toList();
     if (crops.isEmpty) throw const ZiroException(ZiroCopy.failed);
     final hash = await ziroRequestHash(ch.challengeId, zB64(ch.nonceB64));
@@ -251,6 +259,7 @@ class ZiroService {
       'model_version': kZiroOwnModel,
       'crops': crops,
       'integrity': integrity.toScanJson(),
+      'diag': ?diag,
     };
     final r = await _envelope(charge.enclave, device, 'scan', ch.challengeId, payload);
     return _checked(ZiroScanResult.fromJson(r), charge);
@@ -352,7 +361,7 @@ class ZiroService {
   }
 
   /// One palm, checked 1:1 against the signed-in person by the enclave's own model.
-  Future<ZiroScanResult> selfCheck(ZiroSelfStart start, ZiroDeviceRecord device, CapturedEvent cap) async {
+  Future<ZiroScanResult> selfCheck(ZiroSelfStart start, ZiroDeviceRecord device, CapturedEvent cap, {Map<String, Object>? diag}) async {
     await verifyEnclave(start.enclave);
     final crops = [for (final p in cap.palms) ...p.crops];
     if (crops.isEmpty) throw const ZiroException(ZiroCopy.failed);
@@ -366,6 +375,7 @@ class ZiroService {
       'model_version': kZiroOwnModel,
       'crops': crops,
       'integrity': integrity,
+      'diag': ?diag,
     });
     return _checkedSelf(ZiroScanResult.fromJson(r), start);
   }
