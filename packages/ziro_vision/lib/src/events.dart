@@ -70,12 +70,17 @@ enum ErrorCode {
 
 /// One palm template: f16×256 base64, L2-normalised.
 class PalmTemplate {
-  const PalmTemplate({required this.hand, required this.embedding, this.crops = const []});
+  const PalmTemplate({required this.hand, required this.embedding, this.crops = const [], this.quality = const {}});
 
   final Hand hand;
 
   /// f16×256 base64 from the phone's palm model; empty for a capture with `embed: false`.
   final String embedding;
+
+  /// How good the crops are: `sharp` and `sharp_min` (sharpness, Laplacian variance), `light`
+  /// (mean grey 0–255), `size` (palm width, % of the frame's short side), `hand` (MediaPipe's
+  /// guess, 'left'/'right'/''). Empty from older plugins. Never part of [toJson].
+  final Map<String, Object> quality;
 
   /// With `claheCrops: n`: up to n of this hand's sharpest crops, base64 of 224×224 bytes,
   /// CLAHE'd. Sent sealed to the enclave; never part of [toJson].
@@ -286,6 +291,11 @@ class CapturedEvent extends ZiroVisionEvent {
       palms.add(PalmTemplate(
         hand: hand,
         embedding: pm['embedding'] as String? ?? '',
+        quality: {
+          if (pm['quality'] is Map)
+            for (final e in (pm['quality'] as Map).entries)
+              if (e.value is num || e.value is String) '${e.key}': e.value as Object,
+        },
         crops: [for (final c in _list(pm['crops'])) c as String],
       ));
     }

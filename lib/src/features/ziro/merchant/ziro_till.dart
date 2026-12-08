@@ -250,7 +250,7 @@ class _ZiroTillState extends State<ZiroTill> {
     _scans++;
     // The tick shows for a moment while the scan is already on its way.
     setState(() => _done = true);
-    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds);
+    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds, palm: cap.palms.firstOrNull);
     final scan = _svc.scan(_charge!, widget.device, _challenge!, cap, diag: diag);
     scan.ignore();
     await Future<void>.delayed(const Duration(milliseconds: 450));

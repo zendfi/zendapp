@@ -637,6 +637,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
         'geometry': cap.geometry,
         'face': cap.face,
         'pin': _pin,
+        'diag': ziroEnrolDiag(cap),
       });
       _pin = null;
       final tx = await widget.svc.api.enrollPrepare(receipt: receipt, limits: limits);
@@ -912,6 +913,7 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
         'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
         'geometry': cap.geometry,
         'face': null,
+        'diag': ziroEnrolDiag(cap),
       }, update: true);
       final tx = await widget.svc.api.commitmentPrepare(receipt);
       final e = await widget.svc.expectation();

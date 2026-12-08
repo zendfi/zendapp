@@ -41,10 +41,25 @@ const kZiroOwnModel = 'palm-v3l-1';
 
 /// Timings for the enclave's scan log (only numbers: what loading, waiting and capture took, in
 /// ms). Nothing about the person.
-Map<String, Object> ziroScanDiag({PrepareResult? prep, int? waitMs, int? captureMs}) => {
+Map<String, Object> ziroScanDiag({PrepareResult? prep, int? waitMs, int? captureMs, PalmTemplate? palm}) => {
       'wait_ms': ?waitMs,
       'capture_ms': ?captureMs,
       if (prep != null && prep.timingsMs.isNotEmpty) 'prepare': prep.timingsMs,
+      if (palm != null && palm.quality.isNotEmpty) 'palm': ziroPalmQuality(palm),
+    };
+
+/// A palm's capture numbers for the logs: sharpness, light, size, and MediaPipe's left/right
+/// guess as a number (1 left, 2 right, 0 unknown; the log takes numbers only).
+Map<String, int> ziroPalmQuality(PalmTemplate p) => {
+      for (final e in p.quality.entries)
+        if (e.value is num) e.key: (e.value as num).toInt(),
+      'hand': switch (p.quality['hand']) { 'left' => 1, 'right' => 2, _ => 0 },
+    };
+
+/// Set-up and rescan: each hand's capture numbers (`left`/`right`), for the enclave's log.
+Map<String, Object> ziroEnrolDiag(CapturedEvent cap) => {
+      for (final p in cap.palms)
+        if (p.quality.isNotEmpty) p.hand.name: ziroPalmQuality(p)..remove('hand'),
     };
 
 /// Crops of the one palm shown, per check (the enclave's `check_crops`; its shop calibration

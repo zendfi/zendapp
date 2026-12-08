@@ -103,6 +103,9 @@ class CaptureSession(
     private val pace = PalmPace()
     /** First-load step times for [prepare], in ms. */
     private val prepTimings = linkedMapOf<String, Long>()
+    /** For each palm's `quality`: MediaPipe's guess and the palm's size on kept frames. */
+    private var handGuess = ""
+    private val keptSize = mutableListOf<Double>()
 
     private fun assetPath(name: String) =
         FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("packages/ziro_vision/assets/models/$name")
@@ -376,6 +379,8 @@ class CaptureSession(
         if (sharp < minSharpness) { guide("hold_still"); return }
         guide("ok")
         pace.keep(tUs)
+        handGuess = handed
+        keptSize.add(widthPx / min(w, h))
         lastQuad = quad
         good.add(sharp to if (embed) palm.embed(crop) else NO_EMBEDDING)
         if (samples || claheCrops > 0) goodCrops.add(sharp to crop.copyOf())
@@ -393,6 +398,18 @@ class CaptureSession(
         if (claheCrops > 0) {
             done["crops"] = goodCrops.sortedByDescending { it.first }.take(claheCrops).map { b64(ImageMath.clahe(it.second)) }
         }
+        // How good the crops sent are; numbers only, for the scan log (same as capture_engine.dart).
+        if (goodCrops.isNotEmpty()) {
+            val top = goodCrops.sortedByDescending { it.first }.take(if (claheCrops > 0) claheCrops else needFrames)
+            done["quality"] = mapOf(
+                "sharp" to Math.round(top.map { it.first }.average()).toInt(),
+                "sharp_min" to Math.round(top.minOf { it.first }).toInt(),
+                "light" to Math.round(top.map { ImageMath.mean(it.second) }.average()).toInt(),
+                "size" to Math.round((if (keptSize.isEmpty()) 0.0 else keptSize.average()) * 100).toInt(),
+                "hand" to handGuess,
+            )
+        }
+        keptSize.clear()
         palmsDone.add(done)
         if (!samples) { goodCrops.forEach { it.second.fill(0) }; goodCrops.clear() }
         if (samples) {

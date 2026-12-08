@@ -193,7 +193,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   Future<void> _check(CapturedEvent cap) async {
     // The tick shows for a moment while the check is already on its way.
     setState(() => _done = true);
-    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds);
+    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds, palm: cap.palms.firstOrNull);
     final check = _s.selfCheck(_start!, _device!, cap, diag: diag);
     check.ignore();
     await Future<void>.delayed(const Duration(milliseconds: 450));

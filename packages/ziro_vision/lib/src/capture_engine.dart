@@ -106,6 +106,10 @@ class CaptureEngine {
   String? _firstLabel;
   /// Held still, palm-side grace, spacing of kept frames (`palm_gate.dart`).
   final _pace = PalmPace();
+  /// For each palm's `quality`: MediaPipe's left/right guess and the palm's size (share of the
+  /// frame's short side) on the frames kept.
+  String _handGuess = '';
+  final _keptSize = <double>[];
 
   /// Frames a hand needs, and the sharpness each needs (Laplacian variance of the enlarged
   /// 224×224 crop; enlarging a ~100 px palm smooths it, so this is low).
@@ -237,6 +241,8 @@ class CaptureEngine {
     if (sharp < minSharpness) return _guide('hold_still');
     _guide('ok');
     _pace.keep(f.tUs);
+    _handGuess = handed;
+    _keptSize.add(widthPx / side);
     _lastQuad = quad;
     // The stub is cheap enough per frame; a real model only runs on the frames kept.
     _good.add((sharp, _embed && _embedder == null ? ref.palmStubEmbedding(crop, _palmMatrix!) : null, crop));
@@ -286,6 +292,20 @@ class CaptureEngine {
     // Labelled by the order the customer was asked for (left, then right).
     final hand = target;
     final done = <String, Object>{'hand': hand, 'embedding': best.isEmpty ? '' : F16.encodeBase64(ref.averageEmbeddings(best))};
+    // How good the crops sent are (the sharpest ones): sharpness, light (mean grey, before
+    // CLAHE), palm size, and the hand MediaPipe guessed. Numbers only; for the scan log.
+    if (_goodCrops.isNotEmpty) {
+      final top = ([..._goodCrops]..sort((a, b) => b.$1.compareTo(a.$1))).take(_claheCrops > 0 ? _claheCrops : needFrames).toList();
+      final size = _keptSize.isEmpty ? 0.0 : _keptSize.reduce((a, b) => a + b) / _keptSize.length;
+      done['quality'] = <String, Object>{
+        'sharp': (top.map((c) => c.$1).reduce((a, b) => a + b) / top.length).round(),
+        'sharp_min': top.map((c) => c.$1).reduce(math.min).round(),
+        'light': (top.map((c) => meanOf(c.$2)).reduce((a, b) => a + b) / top.length).round(),
+        'size': (size * 100).round(),
+        'hand': _handGuess,
+      };
+    }
+    _keptSize.clear();
     if (_claheCrops > 0) {
       final top = ([..._goodCrops]..sort((a, b) => b.$1.compareTo(a.$1))).take(_claheCrops);
       done['crops'] = [for (final c in top) base64.encode(ref.clahe(c.$2))];

@@ -252,6 +252,13 @@ void main() {
       expect(cap.palms.single.embedding, isEmpty);
       expect(cap.palms.single.crops, hasLength(2));
       expect(e.active, isFalse);
+      // The numbers the scan log gets: sharpness, light, size and the hand guessed.
+      final q = cap.palms.single.quality;
+      expect(q['sharp'], isA<int>());
+      expect(q['sharp_min'] as int, lessThanOrEqualTo(q['sharp'] as int));
+      expect(q['light'] as int, inInclusiveRange(40, 255));
+      expect(q['size'] as int, inInclusiveRange(12, 60));
+      expect(q['hand'], 'right');
     });
 
     // A copy of a hand's landmarks with each point changed by [move] (x, y in 0..1).

@@ -68,6 +68,9 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private let pace = PalmPace()
     /// First-load step times for `prepare`, in ms. Queue only.
     private var prepTimings: [String: Int] = [:]
+    /// For each palm's `quality`: MediaPipe's guess and the palm's size on kept frames.
+    private var handGuess = ""
+    private var keptSize: [Double] = []
 
     init(registrar: FlutterPluginRegistrar) {
         self.registrar = registrar
@@ -352,6 +355,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         if sharp < 8 { guide("hold_still"); return }
         guide("ok")
         pace.keep(tUs)
+        handGuess = handed
+        keptSize.append(width / side)
         lastQuad = quad
         good.append((sharp, embed ? embedPalm(crop) : []))
         if samples || claheCrops > 0 { goodCrops.append((sharp, crop)) }
@@ -374,6 +379,19 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         if claheCrops > 0 {
             done["crops"] = goodCrops.sorted { $0.0 > $1.0 }.prefix(claheCrops).map { b64(Data(ImageMath.clahe($0.1))) }
         }
+        // How good the crops sent are; numbers only, for the scan log (same as capture_engine.dart).
+        if !goodCrops.isEmpty {
+            let top = Array(goodCrops.sorted { $0.0 > $1.0 }.prefix(claheCrops > 0 ? claheCrops : 8))
+            let size = keptSize.isEmpty ? 0 : keptSize.reduce(0, +) / Double(keptSize.count)
+            done["quality"] = [
+                "sharp": Int((top.map { $0.0 }.reduce(0, +) / Double(top.count)).rounded()),
+                "sharp_min": Int((top.map { $0.0 }.min() ?? 0).rounded()),
+                "light": Int((top.map { ImageMath.mean($0.1) }.reduce(0, +) / Double(top.count)).rounded()),
+                "size": Int((size * 100).rounded()),
+                "hand": handGuess,
+            ] as [String: Any]
+        }
+        keptSize = []
         palmsDone.append(done)
         if !samples { goodCrops = [] }
         if samples {
