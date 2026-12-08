@@ -64,6 +64,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var lastQuad: [ImageMath.P]?
     /// MediaPipe's label for the hand already captured (enroll), to spot the same hand twice.
     private var firstLabel: String?
+    /// Held still, palm-side grace, spacing of kept frames (PalmGate.swift). Queue only.
+    private let pace = PalmPace()
 
     init(registrar: FlutterPluginRegistrar) {
         self.registrar = registrar
@@ -261,7 +263,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         embed = a["embed"] as? Bool ?? true
         // A capture that needs palm details on a session prepared without the palm model.
         if embed { try? loadPalm() }
-        reset(); palmsDone = []; firstLabel = nil
+        reset(); pace.resetHand(); palmsDone = []; firstLabel = nil
         lock(false)
         phase = .neutral
     }
@@ -285,6 +287,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         let (rgb, w, h) = downscaledRGB(pb, maxSide: 640)
         guard let img = try? MPImage(sampleBuffer: sb), let res = try? hands?.detect(videoFrame: img, timestampInMilliseconds: Int(tUs / 1000)) else { return }
         guard let lm = res.landmarks.first else {
+            pace.lost()
             if phase == .neutral { guide("show_palm") }
             if phase == .flash { flashFrame(tUs, rgb, w, h, nil, nil) }
             return
@@ -319,10 +322,17 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private func neutral(_ tUs: Int64, _ rgb: [UInt8], _ w: Int, _ h: Int, _ pts: [ImageMath.P], _ handed: String, _ img: MPImage) {
         guard let target = wantHands.first else { return }
         if (mode == "enroll" || allHands) && !handed.isEmpty && handed == firstLabel { guide("other_hand"); return }
+        // Always, so a hand that has just moved has to settle again.
+        let steady = pace.steady(pts, tUs)
         let width = hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y), side = Double(min(w, h))
         if width < 0.12 * side { guide("move_closer"); return }
         if width > 0.6 * side { guide("move_back"); return }
-        let cross = (pts[5].x - pts[0].x) * (pts[17].y - pts[0].y) - (pts[5].y - pts[0].y) * (pts[17].x - pts[0].x)
+        if let s = PalmGate.shape(pts, w, h) { guide(s); return }
+        // Set-up knows the hand it asked for; paying, MediaPipe's left/right guess (a short nudge).
+        let enrol = mode == "enroll"
+        if !pace.palmSide(pts, enrol ? target : handed, tUs, enrol: enrol) { guide("palm_side"); return }
+        if !steady { guide("hold_still"); return }
+        if !pace.due(tUs) { return }
         let quad = ImageMath.palmQuad(pts)
         guard let crop = ImageMath.warpGray(gray(rgb, w * h), w, h, quad, 224) else { return }
         if ImageMath.mean(crop) < 40 { guide("too_dark"); return }
@@ -330,6 +340,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         let sharp = ImageMath.laplacianVariance(crop, 224, 224)
         if sharp < 8 { guide("hold_still"); return }
         guide("ok")
+        pace.keep(tUs)
         lastQuad = quad
         good.append((sharp, embed ? embedPalm(crop) : []))
         if samples || claheCrops > 0 { goodCrops.append((sharp, crop)) }
@@ -361,6 +372,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         }
         good = []
         wantHands.removeFirst()
+        pace.resetHand()
         if mode == "enroll" {
             post(["type": "hand_done", "hand": target])
             if wantHands.isEmpty { finish(nil) } else { lastGuide = "" }

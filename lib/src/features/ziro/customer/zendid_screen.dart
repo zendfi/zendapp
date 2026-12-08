@@ -470,7 +470,10 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
           case GuideEvent(:final rawCode):
             setState(() {
               _code = rawCode;
-              _guide = ziroGuideCopy(rawCode);
+              // Set-up asks for one hand at a time, so say which palm.
+              _guide = rawCode == 'palm_side'
+                  ? (_handsDone == 0 ? 'Show the palm of your left hand' : 'Show the palm of your right hand')
+                  : ziroGuideCopy(rawCode);
             });
           case ProgressEvent(:final fraction):
             setState(() {

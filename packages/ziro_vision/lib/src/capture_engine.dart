@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'f16.dart';
+import 'palm_gate.dart';
 import 'portable_rng.dart';
 import 'stub_reference.dart' as ref;
 
@@ -103,6 +104,8 @@ class CaptureEngine {
   String _lastGuide = '';
   List<(double, double)>? _lastQuad;
   String? _firstLabel;
+  /// Held still, palm-side grace, spacing of kept frames (`palm_gate.dart`).
+  final _pace = PalmPace();
 
   /// Frames a hand needs, and the sharpness each needs (Laplacian variance of the enlarged
   /// 224×224 crop; enlarging a ~100 px palm smooths it, so this is low).
@@ -133,6 +136,7 @@ class CaptureEngine {
     _run++;
     _embedding = false;
     _reset();
+    _pace.resetHand();
     _palmsDone.clear();
     _firstLabel = null;
     _phase = _Phase.neutral;
@@ -180,6 +184,7 @@ class CaptureEngine {
     }
     final lm = f.landmarks;
     if (lm == null || lm.length != 63) {
+      _pace.lost();
       if (_phase == _Phase.neutral) _guide('show_palm');
       if (_phase == _Phase.flash) _flashFrame(f, null, null);
       return;
@@ -201,10 +206,19 @@ class CaptureEngine {
       _guide('other_hand');
       return;
     }
+    // Always, so a hand that has just moved has to settle again.
+    final steady = _pace.steady(pts, f.tUs);
     final side = math.min(w, h).toDouble();
     final widthPx = _dist(pts[5], pts[17]);
     if (widthPx < minPalmWidth * side) return _guide('move_closer');
     if (widthPx > 0.6 * side) return _guide('move_back');
+    final shape = PalmGate.shape(pts, w, h);
+    if (shape != null) return _guide(shape);
+    // Set-up knows the hand it asked for; paying, MediaPipe's left/right guess (a short nudge).
+    final enrol = _mode == 'enroll';
+    if (!_pace.palmSide(pts, enrol ? target : handed, f.tUs, enrol: enrol)) return _guide('palm_side');
+    if (!steady) return _guide('hold_still');
+    if (!_pace.due(f.tUs)) return;
     final quad = ref.palmQuad(pts);
     final r = f.roi;
     final Uint8List? crop;
@@ -222,6 +236,7 @@ class CaptureEngine {
     final sharp = laplacianVariance(crop, ref.roiSize, ref.roiSize);
     if (sharp < minSharpness) return _guide('hold_still');
     _guide('ok');
+    _pace.keep(f.tUs);
     _lastQuad = quad;
     // The stub is cheap enough per frame; a real model only runs on the frames kept.
     _good.add((sharp, _embed && _embedder == null ? ref.palmStubEmbedding(crop, _palmMatrix!) : null, crop));
@@ -283,6 +298,7 @@ class CaptureEngine {
       _goodCrops.clear();
     }
     _wantHands.removeAt(0);
+    _pace.resetHand();
     if (_mode == 'enroll') {
       emit({'type': 'hand_done', 'hand': target});
       if (_wantHands.isEmpty) {

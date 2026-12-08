@@ -36,6 +36,11 @@ enum GuideCode {
   tooBright('too_bright'),
   holdStill('hold_still'),
   otherHand('other_hand'),
+  // The scanner's quality checks (palm_gate.dart).
+  centerPalm('center_palm'),
+  openHand('open_hand'),
+  flatPalm('flat_palm'),
+  palmSide('palm_side'),
   ok('ok'),
   unknown('');
 

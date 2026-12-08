@@ -37,7 +37,8 @@ ZiroScanPhase ziroScanPhase({required bool ready, String? rawCode, double progre
   if (done) return ZiroScanPhase.done;
   if (!ready) return ZiroScanPhase.warming;
   switch (rawCode) {
-    case 'move_closer' || 'move_back' || 'too_dark' || 'too_bright' || 'hold_still' || 'other_hand':
+    case 'move_closer' || 'move_back' || 'too_dark' || 'too_bright' || 'hold_still' || 'other_hand' ||
+        'center_palm' || 'open_hand' || 'flat_palm' || 'palm_side':
       return ZiroScanPhase.adjust;
     case 'ok':
       return ZiroScanPhase.reading;
@@ -208,7 +209,9 @@ class _ZiroScannerState extends State<ZiroScanner> with TickerProviderStateMixin
     );
   }
 
-  /// A palm-shaped window (a little taller than wide), centred, a bit above the middle.
+  /// A palm-shaped window (a little taller than wide), centred, a bit above the middle. The
+  /// camera only reads a palm whose centre is inside it: keep in step with
+  /// `PalmGate.window` in ziro_vision (and its Kotlin and Swift copies).
   static Rect _window(Size s) {
     var w = math.min(s.width * 0.72, s.height * 0.58);
     var h = w / 0.8;

@@ -56,6 +56,10 @@ String ziroGuideCopy(String code) => switch (code) {
   'too_bright' => 'Move out of the bright light',
   'hold_still' => ZiroCopy.holdStill,
   'other_hand' => 'Now show your other hand',
+  'center_palm' => 'Move your palm into the frame',
+  'open_hand' => 'Open your hand flat',
+  'flat_palm' => 'Turn your palm flat to the camera',
+  'palm_side' => 'Turn your palm to the camera',
   'ok' => 'Got it',
   _ => ZiroCopy.holdPalm,
 };

@@ -99,6 +99,8 @@ class CaptureSession(
     /** MediaPipe's left/right label for the hand already captured (enroll), to spot the same
      * hand shown twice. Labels are only compared with each other, never trusted as truth. */
     private var firstLabel: String? = null
+    /** Held still, palm-side grace, spacing of kept frames (PalmGate.kt). */
+    private val pace = PalmPace()
 
     private fun assetPath(name: String) =
         FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("packages/ziro_vision/assets/models/$name")
@@ -199,6 +201,7 @@ class CaptureSession(
         // A capture that needs palm details on a session prepared without the palm model.
         if (embed) palm.load()
         resetBuffers()
+        pace.resetHand()
         palmsDone.clear()
         firstLabel = null
         lockExposure(false)
@@ -309,6 +312,7 @@ class CaptureSession(
             val mp = BitmapImageBuilder(toBitmap(rgb, w, h)).build()
             val res = hands?.detectForVideo(mp, tUs / 1000) ?: return
             if (res.landmarks().isEmpty()) {
+                pace.lost()
                 if (phase == Phase.NEUTRAL) guide("show_palm")
                 if (phase == Phase.FLASH) flashFrame(tUs, rgb, w, h, null)
                 return
@@ -336,12 +340,17 @@ class CaptureSession(
     private fun neutral(tUs: Long, rgb: ByteArray, w: Int, h: Int, pts: List<ImageMath.P>, handed: String, mp: com.google.mediapipe.framework.image.MPImage) {
         val target = wantHands.firstOrNull() ?: return
         if ((mode == "enroll" || allHands) && handed.isNotEmpty() && handed == firstLabel) { guide("other_hand"); return }
+        // Always, so a hand that has just moved has to settle again.
+        val steady = pace.steady(pts, tUs)
         val widthPx = kotlin.math.hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y)
         if (widthPx < MIN_PALM_WIDTH * min(w, h)) { guide("move_closer"); return }
         if (widthPx > 0.6 * min(w, h)) { guide("move_back"); return }
-        // No palm-versus-back check: it depended on MediaPipe's left/right label, and a wrong
-        // label refused every real palm. The guide asks for the palm; a back of a hand just
-        // doesn't match later.
+        PalmGate.shape(pts, w, h)?.let { guide(it); return }
+        // Set-up knows the hand it asked for; paying, MediaPipe's left/right guess (a short nudge).
+        val enrol = mode == "enroll"
+        if (!pace.palmSide(pts, if (enrol) target else handed, tUs, enrol)) { guide("palm_side"); return }
+        if (!steady) { guide("hold_still"); return }
+        if (!pace.due(tUs)) return
         val quad = ImageMath.palmQuad(pts)
         val g = gray(rgb, w, h)
         val crop = ImageMath.warpGray(g, w, h, quad, ImageMath.ROI) ?: return
@@ -351,6 +360,7 @@ class CaptureSession(
         val sharp = ImageMath.laplacianVariance(crop, ImageMath.ROI, ImageMath.ROI)
         if (sharp < minSharpness) { guide("hold_still"); return }
         guide("ok")
+        pace.keep(tUs)
         lastQuad = quad
         good.add(sharp to if (embed) palm.embed(crop) else NO_EMBEDDING)
         if (samples || claheCrops > 0) goodCrops.add(sharp to crop.copyOf())
@@ -377,6 +387,7 @@ class CaptureSession(
         }
         good.clear()
         wantHands.removeAt(0)
+        pace.resetHand()
         if (mode == "enroll") {
             post(mapOf("type" to "hand_done", "hand" to target))
             if (wantHands.isEmpty()) finish(null) else lastGuide = ""

@@ -78,15 +78,19 @@ void main() {
       return handed == 'left' ? cross < 0 : cross > 0;
     }
 
+    // Palms read so far (a hand is read when its 8th frame is kept).
+    int full(List<Map<String, Object?>> ev) => ev.where((m) => m['type'] == 'progress' && m['good'] == 8).length;
+
     test('enroll: both hands, hand_done between, templates match the reference', () {
       final events = <Map<String, Object?>>[];
       var clock = 0;
       final e = CaptureEngine(emit: events.add, nowMs: () => clock);
       e.start({'mode': 'enroll', 'hands': ['left', 'right'], 'samples': true, 'timeout_ms': 60000});
       for (final handed in ['left', 'right']) {
+        final need = handed == 'left' ? 1 : 2;
         // Pick whichever geometry faces the camera for this handedness.
         final lm = facing(hand(right: true), handed) ? hand(right: true) : hand(right: false);
-        for (var i = 0; i < 8; i++) {
+        for (var i = 0; i < 80 && full(events) < need; i++) {
           clock += 66;
           e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
         }
@@ -122,8 +126,9 @@ void main() {
       }, 'palm-1');
       e.start({'mode': 'enroll', 'hands': ['left', 'right'], 'timeout_ms': 60000});
       for (final handed in ['left', 'right']) {
+        final need = handed == 'left' ? 1 : 2;
         final lm = facing(hand(right: true), handed) ? hand(right: true) : hand(right: false);
-        for (var i = 0; i < 8; i++) {
+        for (var i = 0; i < 80 && full(events) < need; i++) {
           clock += 66;
           e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
         }
@@ -150,7 +155,7 @@ void main() {
       }, 'palm-1');
       e.start({'mode': 'enroll', 'hands': ['left'], 'timeout_ms': 60000});
       final lm = facing(hand(right: true), 'left') ? hand(right: true) : hand(right: false);
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 80 && full(events) < 1; i++) {
         clock += 66;
         e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: 'left'));
       }
@@ -166,7 +171,7 @@ void main() {
       e.start({'mode': 'pay', 'hands': ['left', 'right'], 'colours': List.filled(6, '#FF0000'), 'colour_ms': 120, 'timeout_ms': 30000});
       final lm = hand(right: true);
       final handed = facing(lm, 'right') ? 'right' : 'left';
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 80 && full(events) < 1; i++) {
         clock += 66;
         e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
       }
@@ -194,8 +199,9 @@ void main() {
       final e = CaptureEngine(emit: events.add, nowMs: () => clock);
       e.start({'mode': 'pay', 'hands': ['left', 'right'], 'all_hands': true, 'camera': 'back', 'timeout_ms': 60000});
       for (final handed in ['left', 'right']) {
+        final need = handed == 'left' ? 1 : 2;
         final lm = facing(hand(right: true), handed) ? hand(right: true) : hand(right: false);
-        for (var i = 0; i < 8; i++) {
+        for (var i = 0; i < 80 && full(events) < need; i++) {
           clock += 66;
           e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
         }
@@ -212,7 +218,7 @@ void main() {
       e.start({'mode': 'pay', 'camera': 'back', 'colours': List.filled(6, '#FF0000'), 'timeout_ms': 30000});
       final lm = hand(right: true);
       final handed = facing(lm, 'right') ? 'right' : 'left';
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 80 && full(events) < 1; i++) {
         clock += 66;
         e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
       }
@@ -236,7 +242,7 @@ void main() {
       e.start({'mode': 'pay', 'camera': 'back', 'clahe_crops': 2, 'embed': false, 'timeout_ms': 30000});
       final lm = hand(right: true);
       final handed = facing(lm, 'right') ? 'right' : 'left';
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 80 && full(events) < 1; i++) {
         clock += 66;
         e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
       }
@@ -246,6 +252,132 @@ void main() {
       expect(cap.palms.single.embedding, isEmpty);
       expect(cap.palms.single.crops, hasLength(2));
       expect(e.active, isFalse);
+    });
+
+    // A copy of a hand's landmarks with each point changed by [move] (x, y in 0..1).
+    Float32List edit(Float32List lm, (double, double) Function(int i, double x, double y) move) {
+      final out = Float32List.fromList(lm);
+      for (var i = 0; i < 21; i++) {
+        final (x, y) = move(i, lm[i * 3], lm[i * 3 + 1]);
+        out[i * 3] = x;
+        out[i * 3 + 1] = y;
+      }
+      return out;
+    }
+
+    List<String> guides(List<Map<String, Object?>> ev) => [for (final m in ev) if (m['type'] == 'guide') m['code'] as String];
+
+    test('reading takes a deliberate moment: held still first, kept frames spread out', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'camera': 'back', 'timeout_ms': 30000});
+      final lm = hand(right: true);
+      const start = 1000;
+      clock = start;
+      for (var i = 0; i < 200 && !events.any((m) => m['type'] == 'captured'); i++) {
+        clock += 33; // 30 frames a second
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: 'right'));
+      }
+      expect(events.any((m) => m['type'] == 'captured'), isTrue);
+      // 0.3 s to settle, then 8 frames at least 0.15 s apart.
+      expect(clock - start, greaterThanOrEqualTo(1300));
+      expect(guides(events).first, 'hold_still');
+    });
+
+    test('a closed hand is asked to open, and never read', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'camera': 'back', 'timeout_ms': 30000});
+      // Fingertips curled back towards the wrist.
+      final fist = edit(hand(right: true), (i, x, y) => (i >= 5 && i % 4 == 0) ? (x, 0.6) : (x, y));
+      for (var i = 0; i < 80; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: fist, handed: 'right'));
+      }
+      expect(full(events), 0);
+      expect(guides(events), contains('open_hand'));
+    });
+
+    test('a palm outside the window is asked to move into it', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'camera': 'back', 'timeout_ms': 30000});
+      final aside = edit(hand(right: true), (i, x, y) => (x + 0.3, y));
+      for (var i = 0; i < 80; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: aside, handed: 'right'));
+      }
+      expect(full(events), 0);
+      expect(guides(events), contains('center_palm'));
+    });
+
+    test('a hand moving through the view is never read', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'camera': 'back', 'timeout_ms': 30000});
+      final a = edit(hand(right: true), (i, x, y) => (x - 0.03, y));
+      final b = edit(hand(right: true), (i, x, y) => (x + 0.03, y));
+      for (var i = 0; i < 80; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: i.isEven ? a : b, handed: 'right'));
+      }
+      expect(full(events), 0);
+      expect(guides(events), ['hold_still']);
+    });
+
+    test('set-up: the back of the asked hand is refused, then the check gives way after 6 s', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'enroll', 'hands': ['left'], 'timeout_ms': 60000});
+      // Asked for the left palm; this geometry is the left hand's back (no left/right guess).
+      final back = facing(hand(right: true), 'left') ? hand(right: false) : hand(right: true);
+      for (var i = 0; i < 70; i++) {
+        clock += 66; // 4.6 s
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: back, handed: ''));
+      }
+      expect(full(events), 0);
+      expect(guides(events).last, 'palm_side');
+      for (var i = 0; i < 120 && full(events) < 1; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: back, handed: ''));
+      }
+      expect(full(events), 1);
+    });
+
+    test('set-up: the palm of the asked hand is read', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'enroll', 'hands': ['left'], 'timeout_ms': 60000});
+      final palm = facing(hand(right: true), 'left') ? hand(right: true) : hand(right: false);
+      for (var i = 0; i < 80 && full(events) < 1; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: palm, handed: ''));
+      }
+      expect(full(events), 1);
+      expect(guides(events), isNot(contains('palm_side')));
+      // About 0.3 s to settle and 7 gaps of at least 0.15 s.
+      expect(clock, lessThan(2500));
+    });
+
+    test('paying: a hand guessed to show its back gets a short nudge, then is read', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      e.start({'mode': 'pay', 'camera': 'back', 'timeout_ms': 30000});
+      final lm = hand(right: true);
+      final wrong = facing(lm, 'right') ? 'left' : 'right';
+      for (var i = 0; i < 120 && !events.any((m) => m['type'] == 'captured'); i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: wrong));
+      }
+      expect(guides(events), contains('palm_side'));
+      expect(events.any((m) => m['type'] == 'captured'), isTrue);
     });
 
     test('times out', () {
