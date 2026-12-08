@@ -88,9 +88,8 @@ class ZiroCaptureProgress extends StatelessWidget {
   }
 }
 
-/// The camera's light during a palm step: a button, and on by itself once if the camera says
-/// it's too dark (unless the person already chose). Off again when light floods the palm and it
-/// went on by itself, and whenever [off] is called (palm read, screen left, camera switched).
+/// The camera's light during a palm step: a button only. Off whenever [off] is called (palm
+/// read, screen left, camera switched).
 /// Set-up and payments use the same rule, so stored palms and scans are lit alike.
 class ZiroTorch extends ChangeNotifier {
   ZiroTorch(this.vision);
@@ -99,33 +98,21 @@ class ZiroTorch extends ChangeNotifier {
   /// The open camera has a light.
   bool available = false;
   bool on = false;
-  bool _chose = false;
-  bool _auto = false;
 
   /// After a camera opens: the light starts off.
   Future<void> reset(PreviewInfo? p) async {
     if (on) await vision.setTorch(false);
     on = false;
-    _auto = false;
     available = p?.torch ?? false;
     notifyListeners();
   }
 
-  Future<void> toggle() async {
-    _chose = true;
-    await _set(!on);
-  }
+  Future<void> toggle() => _set(!on);
 
-  /// A guide code from the camera.
-  void guide(String code) {
-    if (_chose || !available) return;
-    if (code == 'too_dark' && !on && !_auto) {
-      _auto = true;
-      _set(true).ignore();
-    } else if (code == 'too_bright' && on && _auto) {
-      _set(false).ignore();
-    }
-  }
+  /// A guide code from the camera. Kept for the screens, but the light no longer comes on by
+  /// itself: on real scans (2026-12-08) palms read with it scored lower than without (glare,
+  /// flattened creases). Only the button turns it on.
+  void guide(String code) {}
 
   Future<void> off() => on ? _set(false) : Future.value();
 
