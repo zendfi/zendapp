@@ -170,8 +170,10 @@ class _ZiroTillState extends State<ZiroTill> {
     await _svc.vision.startCapture(
       mode: CaptureMode.pay,
       colourMs: ch.colourMs,
-      // Crops stay on this phone unless the payer opted in to share them (core says so after
-      // the payment; they're then sealed to the study and the copies here are dropped).
+      // The palm's sharpest crops, sealed to the enclave, which reads them and keeps nothing.
+      claheCrops: kZiroCheckCrops,
+      // Raw crops stay on this phone unless the payer opted in to share them (core says so
+      // after the payment; they're then sealed to the study and the copies here are dropped).
       samples: true,
       timeout: const Duration(seconds: 25),
     );

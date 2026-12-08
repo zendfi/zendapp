@@ -124,7 +124,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
     await _s.vision.prepare();
     // One palm, either hand; 2 crops go sealed to the enclave. No colour flash: the phone's
     // own hardware proof (or the PIN) is the check here.
-    await _s.vision.startCapture(mode: CaptureMode.pay, claheCrops: 2, timeout: const Duration(seconds: 30));
+    await _s.vision.startCapture(mode: CaptureMode.pay, claheCrops: kZiroCheckCrops, timeout: const Duration(seconds: 30));
   }
 
   Future<void> _switchCamera() async {

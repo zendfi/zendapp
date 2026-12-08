@@ -35,8 +35,13 @@ const _kRecord = 'ziro.device';
 const _kSelfAlias = 'ziro_self';
 const _kSelfRecord = 'ziro.self_device';
 
-/// The enclave's own palm model, which reads the crops sent with an own-phone check.
+/// The enclave's own palm model. It reads the crops sent with every palm check: at a till and
+/// on the customer's own phone.
 const kZiroOwnModel = 'palm-v3l-1';
+
+/// Crops of the one palm shown, per check (the enclave's `check_crops`; its shop calibration
+/// and the own-phone bar were both measured with this many).
+const kZiroCheckCrops = 2;
 
 /// A merchant phone's registration. Phones: secure storage. Web: IndexedDB next to the
 /// browser's device key (the web's secure storage is wiped when the tab closes).
@@ -235,15 +240,16 @@ class ZiroService {
   }
 
   /// Sends the capture for matching. Integrity is over sha256(challenge_id || nonce).
+  /// The palm's crops go, sealed, to the enclave, whose own model reads them and searches
+  /// everyone enrolled; the phone's own palm details aren't sent.
   Future<ZiroScanResult> scan(ZiroCharge charge, ZiroDeviceRecord device, ZiroChallenge ch, CapturedEvent cap) async {
+    final crops = [for (final p in cap.palms) ...p.crops].take(kZiroCheckCrops).toList();
+    if (crops.isEmpty) throw const ZiroException(ZiroCopy.failed);
     final hash = await ziroRequestHash(ch.challengeId, zB64(ch.nonceB64));
     final integrity = await vision.integrityToken(requestHash: hash);
     final payload = {
-      'model_version': cap.modelVersion,
-      'palms': [for (final p in cap.palms) p.toJson()],
-      'geometry': cap.geometry,
-      'face': cap.face,
-      'flash': cap.flash?.toJson(),
+      'model_version': kZiroOwnModel,
+      'crops': crops,
       'integrity': integrity.toScanJson(),
     };
     final r = await _envelope(charge.enclave, device, 'scan', ch.challengeId, payload);
