@@ -107,6 +107,11 @@ class DeepLinkHandler {
       }
       if (zlinkHosts.contains(uri.host) && uri.pathSegments.length == 2) {
         final id = uri.pathSegments[1];
+        // app.usezend.app/z/{charge_uuid} with no key: the code on a Ziro till, opened by
+        // the phone's own camera. Give link ids are never UUIDs and always carry a key.
+        if (uri.pathSegments[0] == 'z' && _uuid.hasMatch(id) && uri.fragment.isEmpty) {
+          return DeepLinkPayload(zendtag: '', ziroChargeId: id);
+        }
         if (uri.pathSegments[0] == 'z' && id.isNotEmpty) {
           return DeepLinkPayload(
             zendtag: '',
@@ -286,6 +291,9 @@ class DeepLinkPayload {
   /// Inbox item id from an `app.usezend.app/n/{id}` link (notification email).
   final String? notificationId;
 
+  /// Ziro charge id from a till's code (`app.usezend.app/z/{uuid}`, no fragment).
+  final String? ziroChargeId;
+
   const DeepLinkPayload({
     required this.zendtag,
     this.requestId,
@@ -305,9 +313,12 @@ class DeepLinkPayload {
     this.interactionId,
     this.zappQuery,
     this.notificationId,
+    this.ziroChargeId,
   });
 
   bool get isInboxLink => notificationId != null;
+
+  bool get isZiroCharge => ziroChargeId != null;
 
   bool get isZApp => zappSlug != null || interactionId != null;
 
@@ -329,4 +340,19 @@ class DeepLinkPayload {
       'amountUsdc: $amountUsdc, note: $note, cliPairingCode: $cliPairingCode, '
       'poolShortCode: $poolShortCode, zlinkGiveId: $zlinkGiveId, '
       'zlinkAskId: $zlinkAskId)';
+}
+
+/// A till code opened before the app was signed in or unlocked. Opened once it is.
+class PendingZiroCharge {
+  PendingZiroCharge._();
+
+  static String? _id;
+
+  static void store(String id) => _id = id;
+
+  static String? consume() {
+    final id = _id;
+    _id = null;
+    return id;
+  }
 }

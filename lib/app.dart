@@ -15,6 +15,7 @@ import 'src/design/zend_tokens.dart';
 
 import 'src/features/deeplink/deep_link_handler.dart';
 import 'src/features/notifications/notification_opener.dart';
+import 'src/features/ziro/customer/pay_with_palm_screen.dart';
 import 'src/features/links/zlink_sheets.dart';
 import 'src/features/zapps/zapp_sheet.dart';
 import 'src/features/drop/drop_receiver_sheet.dart';
@@ -96,6 +97,7 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
     // that were parked before auth completed (covers device OS-lock path).
     widget.model.onAuthenticated = () {
       _openPendingInboxLink(delay: const Duration(milliseconds: 600));
+      _openPendingZiroCharge(delay: const Duration(milliseconds: 600));
       final pendingZlink = PendingZlink.consume();
       if (pendingZlink != null) {
         Future<void>.delayed(const Duration(milliseconds: 500), () {
@@ -323,10 +325,30 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
     });
   }
 
+  /// Opens a parked Ziro till code (`/z/{charge_id}`) once the app is usable.
+  void _openPendingZiroCharge({Duration delay = const Duration(milliseconds: 450)}) {
+    final id = PendingZiroCharge.consume();
+    if (id == null) return;
+    Future<void>.delayed(delay, () {
+      if (!mounted) return;
+      final ctx = _navigatorKey.currentContext;
+      if (ctx == null ||
+          !ctx.mounted ||
+          !widget.model.isAuthenticated ||
+          widget.model.appLockService.isLocked) {
+        PendingZiroCharge.store(id);
+        return;
+      }
+      // ignore: use_build_context_synchronously
+      unawaited(pushZendSlide(ctx, PayWithPalmScreen(chargeId: id)));
+    });
+  }
+
   void _onLockStateChanged() {
     if (widget.model.appLockService.isLocked) return;
     if (!widget.model.isAuthenticated) return;
     _openPendingInboxLink();
+    _openPendingZiroCharge();
 
     // Deep-link intent (payment request URL)
     final pendingIntent = PendingDeepLinkService.consume();
@@ -413,6 +435,12 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
       return;
     }
 
+    // A Ziro till's code opened by the phone's camera: pay it from this phone.
+    if (payload.isZiroCharge) {
+      PendingZiroCharge.store(payload.ziroChargeId!);
+      _openPendingZiroCharge(delay: Duration.zero);
+      return;
+    }
     // Zlinks — app.usezend.app/z/{id}#{key} (claim) and /a/{id} (pay).
     // Signed out: the welcome screen shows "X sent you ₦…" and the link opens
     // right after Continue with Google (see onAuthenticated).
