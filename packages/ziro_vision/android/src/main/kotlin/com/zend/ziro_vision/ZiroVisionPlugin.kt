@@ -72,6 +72,10 @@ class ZiroVisionPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
                 session().openPreview(o, call.argument<String>("facing") ?: "front") { r, err -> if (r != null) result.success(r) else result.error(err ?: "camera_failed", null, null) }
             }
             "closePreview" -> { session?.closePreview(); result.success(null) }
+            "setTorch" -> {
+                val s = session ?: return result.success(false)
+                s.setTorch(call.argument<Boolean>("on") ?: false) { ok -> result.success(ok) }
+            }
             "startCapture" -> {
                 @Suppress("UNCHECKED_CAST")
                 session().start((call.arguments as? Map<String, Any?>) ?: emptyMap())

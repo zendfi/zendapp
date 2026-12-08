@@ -111,6 +111,16 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
             let t = Self.nowUs(), i = args["index"] as? Int ?? -1
             queue.async { if i == -1 && self.flashStartUs == 0 { self.flashStartUs = t }; self.shown.append(["index": i, "t_us": String(t)]) }
             result(nil)
+        case "setTorch":
+            let on = args["on"] as? Bool ?? false
+            queue.async {
+                var ok = false
+                if let d = self.device, d.hasTorch, (try? d.lockForConfiguration()) != nil {
+                    if on { ok = (try? d.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)) != nil } else { d.torchMode = .off; ok = true }
+                    d.unlockForConfiguration()
+                }
+                DispatchQueue.main.async { result(ok) }
+            }
         case "stopCapture": queue.async { self.reset(); self.phase = .idle; self.lock(false) }; result(nil)
         case "deviceModel":
             var u = utsname(); uname(&u)
@@ -208,7 +218,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
                         // The texture is the (mirrored) analysis buffer: already the selfie view
                         // for the front camera; un-mirror it for the back camera.
                         result(["texture_id": self.textureId, "width": 1280, "height": 720, "quarter_turns": 0,
-                                "mirror": want == "back", "facing": want])
+                                "mirror": want == "back", "facing": want, "torch": self.device?.hasTorch ?? false])
                     }
                 } catch {
                     DispatchQueue.main.async { result(FlutterError(code: "camera_failed", message: "\(error)", details: nil)) }

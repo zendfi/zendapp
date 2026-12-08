@@ -59,6 +59,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   final _pinKey = GlobalKey<ZiroPinPadState>();
 
   ZiroService get _s => _svc!;
+  late final ZiroTorch _torch = ZiroTorch(_s.vision);
 
   @override
   void didChangeDependencies() {
@@ -72,6 +73,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    if (_svc != null) _torch.off().ignore();
     _svc?.vision.stopCapture().ignore();
     super.dispose();
   }
@@ -98,6 +100,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   }
 
   void _fail(String msg, {bool rescan = false}) {
+    _torch.off().ignore();
     _s.vision.stopCapture().ignore();
     if (!mounted) return;
     setState(() {
@@ -123,7 +126,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   }
 
   Future<void> _openCamera() async {
-    await _s.vision.openPreview(facing: _facing);
+    await _torch.reset(await _s.vision.openPreview(facing: _facing));
     _facing = _s.vision.facing;
     _sub?.cancel();
     _sub = _s.vision.events.listen(_onEvent);
@@ -168,6 +171,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
     switch (e) {
       case GuideEvent(:final rawCode):
         if (_step == _S.palm) {
+          _torch.guide(rawCode);
           setState(() {
             _code = rawCode;
             _guide = rawCode == 'show_palm' ? ZiroCopy.onePalm : ziroGuideCopy(rawCode);
@@ -193,7 +197,8 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   Future<void> _check(CapturedEvent cap) async {
     // The tick shows for a moment while the check is already on its way.
     setState(() => _done = true);
-    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds, palm: cap.palms.firstOrNull);
+    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds, palm: cap.palms.firstOrNull, torch: _torch.on);
+    _torch.off().ignore();
     final check = _s.selfCheck(_start!, _device!, cap, diag: diag);
     check.ignore();
     await Future<void>.delayed(const Duration(milliseconds: 450));
@@ -297,6 +302,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
               phase: ziroScanPhase(ready: _ready, rawCode: _code, progress: _progress, done: _done),
               progress: _progress,
               topRight: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
+              topLeft: ZiroTorchButton(torch: _torch),
             ),
           ),
           const SizedBox(height: 16),

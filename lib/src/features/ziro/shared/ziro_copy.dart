@@ -20,13 +20,16 @@ abstract final class ZiroCopy {
   static const notReady = "ZendID isn't ready yet. Try again in a moment.";
   static const paid = 'Paid';
   // Paying from your own phone.
-  static const payFromPhone = 'Or pay from your phone: scan this with Zend';
   static const payWithPalm = 'Pay with your palm';
   static const onePalm = 'Hold up one palm to your camera';
   static const ownNoMatch = "That didn't match. Try again with the same hand you set up.";
   static const rescanFirst = 'Scan your palms again in ZendID to pay from your phone.';
   static const youPaid = 'You paid';
   static const payingOnPhone = 'Paying on their phone…';
+  // The till's two ways to pay.
+  static const tabPalm = 'Your palm';
+  static const tabPhone = 'Your phone';
+  static const scanWithZend = 'Scan this with Zend on your phone';
   static String thanks(String firstName) => 'Thanks, $firstName';
   static const nextCustomer = 'Next customer';
   static const notYou = 'Not you? Cancel';

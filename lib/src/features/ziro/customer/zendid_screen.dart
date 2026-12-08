@@ -391,7 +391,8 @@ class PalmCaptureView extends StatefulWidget {
   const PalmCaptureView({super.key, required this.svc, required this.face, required this.onCaptured});
   final ZiroService svc;
   final bool face;
-  final ValueChanged<CapturedEvent> onCaptured;
+  /// The palms, and whether the light was on while they were read (for the enclave's log).
+  final void Function(CapturedEvent cap, bool torch) onCaptured;
 
   @override
   State<PalmCaptureView> createState() => _PalmCaptureViewState();
@@ -410,6 +411,9 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
   bool _ready = false;
   String? _code;
   bool _tick = false;
+  late final ZiroTorch _torch = ZiroTorch(widget.svc.vision);
+  // The light was on for some of the reading (either hand).
+  bool _litAny = false;
 
   @override
   void initState() {
@@ -430,7 +434,7 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
     final f = widget.face ? CameraFacing.front : await ZiroCameraPrefs.load(ZiroCameraUse.enroll);
     if (!mounted) return;
     setState(() => _facing = f);
-    await widget.svc.vision.openPreview(facing: f);
+    await _torch.reset(await widget.svc.vision.openPreview(facing: f));
     await _start();
   }
 
@@ -440,7 +444,8 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
     setState(() => _switching = true);
     try {
       await widget.svc.vision.stopCapture();
-      await widget.svc.vision.openPreview(facing: to);
+      await _torch.reset(await widget.svc.vision.openPreview(facing: to));
+      _litAny = false;
       if (!widget.face) await ZiroCameraPrefs.save(ZiroCameraUse.enroll, to);
       if (!mounted) return;
       setState(() {
@@ -471,6 +476,7 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
       _sub = widget.svc.vision.events.listen((e) {
         switch (e) {
           case GuideEvent(:final rawCode):
+            _torch.guide(rawCode);
             setState(() {
               _code = rawCode;
               // Set-up asks for one hand at a time, so say which palm.
@@ -479,6 +485,7 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
                   : ziroGuideCopy(rawCode);
             });
           case ProgressEvent(:final fraction):
+            if (_torch.on) _litAny = true;
             setState(() {
               _progress = fraction;
               _code = 'ok';
@@ -494,7 +501,8 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
             _flashTick();
           case CapturedEvent():
             setState(() => _tick = true);
-            widget.onCaptured(e);
+            _torch.off().ignore();
+            widget.onCaptured(e, _litAny);
           case ErrorEvent(:final rawCode):
             setState(() => _error = ziroCameraErrorCopy(rawCode));
           default:
@@ -512,6 +520,7 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
   @override
   void dispose() {
     _sub?.cancel();
+    _torch.off().ignore();
     widget.svc.vision.stopCapture().ignore();
     super.dispose();
   }
@@ -536,6 +545,7 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
                   phase: ziroScanPhase(ready: _ready, rawCode: _code, progress: _progress, done: _tick),
                   progress: _progress,
                   topRight: ZiroCameraSwitch(facing: facing, onPressed: _switching ? null : _switch),
+                  topLeft: ZiroTorchButton(torch: _torch),
                 ),
         ),
       ),
@@ -575,6 +585,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
   bool _face = false;
   ZiroEnrollStart? _start;
   CapturedEvent? _cap;
+  bool _capLit = false;
   String? _pin;
   String? _error;
   ZiroLimits? _limits;
@@ -637,7 +648,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
         'geometry': cap.geometry,
         'face': cap.face,
         'pin': _pin,
-        'diag': ziroEnrolDiag(cap),
+        'diag': ziroEnrolDiag(cap, torch: _capLit),
       });
       _pin = null;
       final tx = await widget.svc.api.enrollPrepare(receipt: receipt, limits: limits);
@@ -705,8 +716,9 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
         body = PalmCaptureView(
           svc: widget.svc,
           face: _face,
-          onCaptured: (c) => setState(() {
+          onCaptured: (c, lit) => setState(() {
             _cap = c;
+            _capLit = lit;
             _step = _E.pin;
           }),
         );
@@ -900,7 +912,7 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
     }
   }
 
-  Future<void> _save(CapturedEvent cap) async {
+  Future<void> _save(CapturedEvent cap, bool lit) async {
     final start = _start!;
     setState(() {
       _saving = true;
@@ -913,7 +925,7 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
         'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
         'geometry': cap.geometry,
         'face': null,
-        'diag': ziroEnrolDiag(cap),
+        'diag': ziroEnrolDiag(cap, torch: lit),
       }, update: true);
       final tx = await widget.svc.api.commitmentPrepare(receipt);
       final e = await widget.svc.expectation();

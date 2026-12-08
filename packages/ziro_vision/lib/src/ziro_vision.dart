@@ -81,7 +81,12 @@ class PreviewInfo {
     required this.quarterTurns,
     required this.mirror,
     this.facing = CameraFacing.front,
+    this.torch = false,
   });
+
+  /// The open camera has a light that [ZiroVision.setTorch] can turn on (most phones' back
+  /// cameras; in a browser only Chrome on Android).
+  final bool torch;
 
   /// The camera actually open. A device with one camera (a laptop) may give front when back
   /// was asked for.
@@ -427,7 +432,19 @@ class ZiroVision {
       quarterTurns: (r['quarter_turns'] as num? ?? 0).toInt(),
       mirror: r['mirror'] as bool? ?? false,
       facing: _facing = CameraFacing.parse(r['facing'] ?? facing.name),
+      torch: r['torch'] == true,
     );
+  }
+
+  /// Turns the open camera's light on or off, steadily (not a flash). True when the light is now
+  /// in the state asked for; false when this camera has none or the platform refused. Opening
+  /// or switching the camera turns it off.
+  Future<bool> setTorch(bool on) async {
+    try {
+      return kIsWeb ? await _web.setTorch(on) : await _method.invokeMethod<bool>('setTorch', {'on': on}) ?? false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   /// Releases the preview texture. The camera stays on while a capture runs.

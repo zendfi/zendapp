@@ -41,8 +41,9 @@ const kZiroOwnModel = 'palm-v3l-1';
 
 /// Timings for the enclave's scan log (only numbers: what loading, waiting and capture took, in
 /// ms). Nothing about the person.
-Map<String, Object> ziroScanDiag({PrepareResult? prep, int? waitMs, int? captureMs, PalmTemplate? palm}) => {
+Map<String, Object> ziroScanDiag({PrepareResult? prep, int? waitMs, int? captureMs, PalmTemplate? palm, bool? torch}) => {
       'wait_ms': ?waitMs,
+      if (torch != null) 'torch': torch ? 1 : 0,
       'capture_ms': ?captureMs,
       if (prep != null && prep.timingsMs.isNotEmpty) 'prepare': prep.timingsMs,
       if (palm != null && palm.quality.isNotEmpty) 'palm': ziroPalmQuality(palm),
@@ -57,7 +58,8 @@ Map<String, int> ziroPalmQuality(PalmTemplate p) => {
     };
 
 /// Set-up and rescan: each hand's capture numbers (`left`/`right`), for the enclave's log.
-Map<String, Object> ziroEnrolDiag(CapturedEvent cap) => {
+Map<String, Object> ziroEnrolDiag(CapturedEvent cap, {bool? torch}) => {
+      if (torch != null) 'torch': torch ? 1 : 0,
       for (final p in cap.palms)
         if (p.quality.isNotEmpty) p.hand.name: ziroPalmQuality(p)..remove('hand'),
     };

@@ -57,6 +57,7 @@ class ZiroScanner extends StatefulWidget {
     required this.phase,
     this.progress = 0,
     this.topRight,
+    this.topLeft,
     this.radius = 24,
   });
 
@@ -69,6 +70,9 @@ class ZiroScanner extends StatefulWidget {
 
   /// The camera switch, say.
   final Widget? topRight;
+
+  /// The light button, say.
+  final Widget? topLeft;
   final double radius;
 
   @override
@@ -203,6 +207,7 @@ class _ZiroScannerState extends State<ZiroScanner> with TickerProviderStateMixin
               ),
             ),
             if (widget.topRight != null) Positioned(top: 10, right: 10, child: widget.topRight!),
+            if (widget.topLeft != null) Positioned(top: 10, left: 10, child: widget.topLeft!),
           ]);
         }),
       ),

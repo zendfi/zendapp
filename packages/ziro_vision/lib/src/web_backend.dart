@@ -24,6 +24,7 @@ extension type _Shim(JSObject _) implements JSObject {
   external web.HTMLVideoElement videoElement();
   external JSPromise<_Size> openCamera(JSString facing);
   external void closeCamera();
+  external JSPromise<JSBoolean> setTorch(JSBoolean on);
   external JSNumber nowUs();
   external _Grab? grab();
   external JSPromise<JSUint8Array> deviceKeyCreate(JSString alias);
@@ -38,6 +39,7 @@ extension type _Size(JSObject _) implements JSObject {
   external JSNumber get width;
   external JSNumber get height;
   external JSString get facing;
+  external JSBoolean? get torch;
 }
 
 extension type _Grab(JSObject _) implements JSObject {
@@ -135,9 +137,18 @@ class ZiroWebBackend {
         'quarter_turns': 0,
         'mirror': false,
         'facing': _facing,
+        'torch': size.torch?.toDart ?? false,
       };
     } catch (e) {
       throw _err(e, 'camera_failed');
+    }
+  }
+
+  Future<bool> setTorch(bool on) async {
+    try {
+      return (await (await _load()).setTorch(on.toJS).toDart).toDart;
+    } catch (_) {
+      return false;
     }
   }
 

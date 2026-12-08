@@ -188,13 +188,21 @@ class CaptureSession(
                 // Upright = rotate by the sensor orientation; the front preview is then mirrored.
                 val turns = (cam.cameraInfo.sensorRotationDegrees / 90) % 4
                 reply(mapOf("texture_id" to sp.id(), "width" to 1280, "height" to 720, "quarter_turns" to turns,
-                    "mirror" to (want == "front"), "facing" to want), null)
+                    "mirror" to (want == "front"), "facing" to want, "torch" to cam.cameraInfo.hasFlashUnit()), null)
             } catch (e: SecurityException) {
                 reply(null, "camera_denied")
             } catch (e: Exception) {
                 reply(null, "camera_failed")
             }
         }, ContextCompat.getMainExecutor(ctx))
+    }
+
+    /** The camera's light, steady. Replies true once it's in the state asked for. */
+    fun setTorch(on: Boolean, reply: (Boolean) -> Unit) {
+        val cam = camera
+        if (cam == null || !cam.cameraInfo.hasFlashUnit()) { reply(false); return }
+        val f = cam.cameraControl.enableTorch(on)
+        f.addListener({ reply(try { f.get(); true } catch (_: Exception) { false }) }, ContextCompat.getMainExecutor(ctx))
     }
 
     fun closePreview() {

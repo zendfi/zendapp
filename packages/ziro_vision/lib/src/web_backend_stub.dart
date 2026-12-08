@@ -11,6 +11,7 @@ class ZiroWebBackend {
 
   Stream<Map<String, Object?>> get events => _no();
   Future<Map<String, Object?>> prepare({bool palmModel = true}) => _no();
+  Future<bool> setTorch(bool on) => _no();
   Future<Map<String, Object?>> openPreview(String facing) => _no();
   Future<void> closePreview() => _no();
   Future<void> startCapture(Map<String, Object?> args) => _no();

@@ -193,7 +193,7 @@ async function openCameraNow(want) {
       throw new Error('camera_failed');
     }
   }
-  return { width: v.videoWidth, height: v.videoHeight, facing: streamFacing };
+  return { width: v.videoWidth, height: v.videoHeight, facing: streamFacing, torch: hasTorch() };
 }
 
 export function closeCamera() {
@@ -353,4 +353,29 @@ export function deviceModel() {
   const m = ua.match(/\(([^)]+)\)/);
   const browser = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   return ('Web ' + browser + ' ' + (m ? m[1].split(';').slice(0, 2).join(' ') : '')).trim().slice(0, 64);
+}
+
+// ===== Torch =====
+// The open camera's light. Chrome on Android exposes it as a track capability; other browsers
+// (Safari, desktop webcams) don't, and the scanner then hides its light button.
+
+function hasTorch() {
+  const t = stream && stream.getVideoTracks()[0];
+  try {
+    return !!(t && t.getCapabilities && t.getCapabilities().torch);
+  } catch (_) {
+    return false;
+  }
+}
+
+/** Steady light on or off. Resolves true when it took effect. */
+export async function setTorch(on) {
+  const t = stream && stream.getVideoTracks()[0];
+  if (!t || !hasTorch()) return false;
+  try {
+    await t.applyConstraints({ advanced: [{ torch: !!on }] });
+    return true;
+  } catch (_) {
+    return false;
+  }
 }

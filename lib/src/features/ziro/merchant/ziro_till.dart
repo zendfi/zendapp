@@ -30,6 +30,9 @@ import 'ziro_activity.dart';
 
 enum _Step { amount, starting, palm, checking, pin, settling, paid, notFound, failed }
 
+/// How the customer pays this charge: palm at the till, or the code on their own phone.
+enum _Tab { palm, phone }
+
 class ZiroTill extends StatefulWidget {
   const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config});
   final ZiroService svc;
@@ -73,6 +76,11 @@ class _ZiroTillState extends State<ZiroTill> {
 
   String get _currency => DisplayCurrency.isNaira ? 'NGN' : 'USD';
   ZiroService get _svc => widget.svc;
+  late final ZiroTorch _torch = ZiroTorch(_svc.vision);
+  _Tab _tab = _Tab.palm;
+  bool _tabSwitching = false;
+  /// When the scan challenge was issued; the enclave keeps one for 60 s.
+  DateTime? _challengeAt;
 
   @override
   void initState() {
@@ -86,6 +94,7 @@ class _ZiroTillState extends State<ZiroTill> {
   void dispose() {
     _poll?.cancel();
     _sub?.cancel();
+    _torch.off().ignore();
     _svc.vision.stopCapture().ignore();
     WakelockPlus.disable().ignore();
     super.dispose();
@@ -123,7 +132,9 @@ class _ZiroTillState extends State<ZiroTill> {
       final ch = await _svc.challenge(charge, widget.device, widget.merchant.payoutAddress);
       _charge = charge;
       _challenge = ch;
+      _challengeAt = DateTime.now();
       _scans = 0;
+      _tab = _Tab.palm;
       _watchPhonePayment(charge.chargeId);
       await _startCapture();
     } catch (e) {
@@ -166,7 +177,7 @@ class _ZiroTillState extends State<ZiroTill> {
   Future<void> _startCapture() async {
     final ch = _challenge!;
     // Open the chosen camera before capturing, so the capture knows which one it has.
-    await _svc.vision.openPreview(facing: _facing);
+    await _torch.reset(await _svc.vision.openPreview(facing: _facing));
     _facing = _svc.vision.facing;
     _sub?.cancel();
     _sub = _svc.vision.events.listen(_onEvent);
@@ -202,6 +213,34 @@ class _ZiroTillState extends State<ZiroTill> {
     );
   }
 
+  /// The palm tab reads palms; the phone tab shows the code and turns the camera off. Back on
+  /// the palm tab, a challenge close to its 60 s is replaced so the next scan isn't refused.
+  Future<void> _switchTab(_Tab t) async {
+    if (t == _tab || _step != _Step.palm || _tabSwitching) return;
+    setState(() {
+      _tab = t;
+      _tabSwitching = true;
+    });
+    try {
+      if (t == _Tab.phone) {
+        await _torch.off();
+        await _svc.vision.stopCapture();
+      } else {
+        final at = _challengeAt;
+        if (at == null || DateTime.now().difference(at) > const Duration(seconds: 40)) {
+          _challenge = await _svc.challenge(_charge!, widget.device, widget.merchant.payoutAddress);
+          _challengeAt = DateTime.now();
+          _scans = 0;
+        }
+        await _startCapture();
+      }
+    } catch (e) {
+      _fail(ziroErrorText(e));
+    } finally {
+      if (mounted) setState(() => _tabSwitching = false);
+    }
+  }
+
   /// Restarts the palm step on the other camera (same charge, same challenge).
   Future<void> _switchCamera() async {
     if (_step != _Step.palm) return;
@@ -222,6 +261,7 @@ class _ZiroTillState extends State<ZiroTill> {
     switch (e) {
       case GuideEvent(:final rawCode):
         if (_step == _Step.palm) {
+          _torch.guide(rawCode);
           setState(() {
             _code = rawCode;
             _guide = ziroGuideCopy(rawCode);
@@ -250,7 +290,8 @@ class _ZiroTillState extends State<ZiroTill> {
     _scans++;
     // The tick shows for a moment while the scan is already on its way.
     setState(() => _done = true);
-    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds, palm: cap.palms.firstOrNull);
+    final diag = ziroScanDiag(prep: _prep, waitMs: _waitMs, captureMs: _captureClock.elapsedMilliseconds, palm: cap.palms.firstOrNull, torch: _torch.on);
+    _torch.off().ignore();
     final scan = _svc.scan(_charge!, widget.device, _challenge!, cap, diag: diag);
     scan.ignore();
     await Future<void>.delayed(const Duration(milliseconds: 450));
@@ -366,6 +407,7 @@ class _ZiroTillState extends State<ZiroTill> {
   }
 
   void _fail(String msg) {
+    _torch.off().ignore();
     _svc.vision.stopCapture().ignore();
     WakelockPlus.disable().ignore();
     if (!mounted) return;
@@ -378,6 +420,7 @@ class _ZiroTillState extends State<ZiroTill> {
   Future<void> _cancel() async {
     final c = _charge;
     _sub?.cancel();
+    await _torch.off();
     await _svc.vision.stopCapture();
     WakelockPlus.disable().ignore();
     if (c != null && _step != _Step.paid && _step != _Step.settling) {
@@ -466,6 +509,44 @@ class _ZiroTillState extends State<ZiroTill> {
     );
   }
 
+  /// "Your palm" / "Your phone": two ways to pay this charge, one at a time.
+  Widget _tabs() {
+    Widget tab(_Tab t, IconData icon, String label) {
+      final on = _tab == t;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _tabSwitching ? null : () => _switchTab(t),
+            child: AnimatedContainer(
+              duration: ZendMotion.quick,
+              curve: ZendMotion.ease,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(color: on ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icon, size: 18, color: on ? Colors.black : Colors.white70),
+                const SizedBox(width: 6),
+                Text(label, style: TextStyle(color: on ? Colors.black : Colors.white70, fontWeight: FontWeight.w600, fontSize: 15)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: 280,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(999)),
+      child: Row(children: [
+        tab(_Tab.palm, Icons.back_hand_outlined, ZiroCopy.tabPalm),
+        tab(_Tab.phone, Icons.qr_code_2, ZiroCopy.tabPhone),
+      ]),
+    );
+  }
+
   Widget _customer(BuildContext context) {
     const white = TextStyle(color: Colors.white);
     final amount = _charge?.amountLabel ?? _amountShown;
@@ -479,8 +560,29 @@ class _ZiroTillState extends State<ZiroTill> {
           const SizedBox(height: 16),
           Text(_step == _Step.settling ? 'Paying…' : ZiroCopy.checking, style: white.copyWith(fontSize: 20)),
         ]);
+      case _Step.palm when _tab == _Tab.phone:
+        middle = Column(mainAxisSize: MainAxisSize.min, children: [
+          _tabs(),
+          const SizedBox(height: 20),
+          if (_customerPaying) ...[
+            const SizedBox(height: 60),
+            const ZendLoader(),
+            const SizedBox(height: 16),
+            Text(ZiroCopy.payingOnPhone, style: white.copyWith(fontSize: 20, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 60),
+          ] else ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+              child: QrImageView(data: 'https://app.usezend.app/z/${_charge!.chargeId}', size: 232, padding: EdgeInsets.zero),
+            ),
+            const SizedBox(height: 16),
+            Text(ZiroCopy.scanWithZend, style: white.copyWith(fontSize: 18, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
+          ],
+        ]);
       case _Step.palm:
         middle = Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_charge != null) ...[_tabs(), const SizedBox(height: 16)],
           SizedBox(
             width: 280,
             height: 360,
@@ -493,25 +595,16 @@ class _ZiroTillState extends State<ZiroTill> {
               phase: ziroScanPhase(ready: _ready, rawCode: _code, progress: _progress, done: _done),
               progress: _progress,
               topRight: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
+              topLeft: ZiroTorchButton(torch: _torch),
             ),
           ),
           const SizedBox(height: 16),
           Text(_guide, style: white.copyWith(fontSize: 22, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 6),
           Text(ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),
-          if (_charge != null) ...[
-            const SizedBox(height: 18),
-            if (_customerPaying)
-              Text(ZiroCopy.payingOnPhone, style: white.copyWith(fontSize: 16, fontWeight: FontWeight.w600))
-            else ...[
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                child: QrImageView(data: 'https://app.usezend.app/z/${_charge!.chargeId}', size: 112, padding: EdgeInsets.zero),
-              ),
-              const SizedBox(height: 8),
-              Text(ZiroCopy.payFromPhone, style: white.copyWith(color: Colors.white70), textAlign: TextAlign.center),
-            ],
+          if (_customerPaying) ...[
+            const SizedBox(height: 14),
+            Text(ZiroCopy.payingOnPhone, style: white.copyWith(fontSize: 16, fontWeight: FontWeight.w600)),
           ],
         ]);
       case _Step.pin:
