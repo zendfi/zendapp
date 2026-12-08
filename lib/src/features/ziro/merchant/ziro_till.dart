@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
@@ -56,6 +57,9 @@ class _ZiroTillState extends State<ZiroTill> {
   bool _switching = false;
   double _progress = 0;
   final _pinKey = GlobalKey<ZiroPinPadState>();
+  /// Polls the charge while it's open: the customer may pay from their own phone instead.
+  Timer? _poll;
+  bool _customerPaying = false;
 
   String get _currency => DisplayCurrency.isNaira ? 'NGN' : 'USD';
   ZiroService get _svc => widget.svc;
@@ -70,6 +74,7 @@ class _ZiroTillState extends State<ZiroTill> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     _sub?.cancel();
     _svc.vision.stopCapture().ignore();
     WakelockPlus.disable().ignore();
@@ -109,10 +114,43 @@ class _ZiroTillState extends State<ZiroTill> {
       _charge = charge;
       _challenge = ch;
       _scans = 0;
+      _watchPhonePayment(charge.chargeId);
       await _startCapture();
     } catch (e) {
       _fail(ziroErrorText(e));
     }
+  }
+
+  /// The customer can scan the code on screen and pay with one palm on their own phone.
+  void _watchPhonePayment(String chargeId) {
+    _poll?.cancel();
+    _customerPaying = false;
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (_charge?.chargeId != chargeId || _step == _Step.paid || _step == _Step.settling) {
+        _poll?.cancel();
+        return;
+      }
+      try {
+        final r = await _svc.api.chargeStatus(chargeId);
+        if (!mounted || _charge?.chargeId != chargeId) return;
+        if (r['status'] == 'paid') {
+          _poll?.cancel();
+          _sub?.cancel();
+          _svc.vision.stopCapture().ignore();
+          WakelockPlus.disable().ignore();
+          if (widget.merchant.haptics) HapticFeedback.mediumImpact();
+          if (widget.merchant.sound) SystemSound.play(SystemSoundType.click);
+          setState(() {
+            _settled = ZiroSettled(r);
+            _step = _Step.paid;
+          });
+        } else if (r['customer_paying'] == true && !_customerPaying) {
+          setState(() => _customerPaying = true);
+        }
+      } catch (_) {
+        // A missed poll is fine; the next one tries again.
+      }
+    });
   }
 
   Future<void> _startCapture() async {
@@ -311,6 +349,8 @@ class _ZiroTillState extends State<ZiroTill> {
   }
 
   void _reset() {
+    _poll?.cancel();
+    _customerPaying = false;
     setState(() {
       _step = _Step.amount;
       _amount = '';
@@ -434,6 +474,20 @@ class _ZiroTillState extends State<ZiroTill> {
           Text(_guide, style: white.copyWith(fontSize: 22, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 6),
           Text(ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),
+          if (_charge != null) ...[
+            const SizedBox(height: 18),
+            if (_customerPaying)
+              Text(ZiroCopy.payingOnPhone, style: white.copyWith(fontSize: 16, fontWeight: FontWeight.w600))
+            else ...[
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: QrImageView(data: 'https://app.usezend.app/z/${_charge!.chargeId}', size: 112, padding: EdgeInsets.zero),
+              ),
+              const SizedBox(height: 8),
+              Text(ZiroCopy.payFromPhone, style: white.copyWith(color: Colors.white70), textAlign: TextAlign.center),
+            ],
+          ],
         ]);
       case _Step.pin:
         final d = _pinAsk?.display;

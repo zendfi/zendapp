@@ -19,6 +19,8 @@ import '../pairing/device_checkin_sheet.dart';
 import '../pairing/bot_settings_sheet.dart';
 import '../pairing/pairing_approval_sheet.dart';
 import 'qr_payment_sheet.dart';
+import '../ziro/customer/pay_with_palm_screen.dart';
+import '../../navigation/zend_routes.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// Full-screen QR scanner that decodes `zdfi.me` payment URLs.
@@ -202,6 +204,23 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       unawaited(
         openZlink(host, DeepLinkPayload(zendtag: '', cashCode: uri.fragment)),
       );
+      return;
+    }
+
+    // https://app.usezend.app/z/{charge_id}: the code on a Ziro till. Pay it from this phone
+    // with one palm (ZendID own-phone check).
+    if (uri.host.toLowerCase() == 'app.usezend.app' &&
+        uri.pathSegments.length == 2 &&
+        uri.pathSegments[0] == 'z' &&
+        RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(uri.pathSegments[1])) {
+      _hasScanned = true;
+      HapticFeedback.mediumImpact();
+      unawaited(_controller.stop());
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      final host = navigator.context;
+      navigator.pop();
+      unawaited(pushZendSlide(host, PayWithPalmScreen(chargeId: uri.pathSegments[1])));
       return;
     }
 

@@ -244,6 +244,7 @@ class ZiroVision {
     Duration? timeout,
     bool samples = false,
     bool allHands = false,
+    int claheCrops = 0,
   }) async {
     for (final c in colours) {
       if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(c)) {
@@ -262,6 +263,9 @@ class ZiroVision {
       if (samples) 'samples': true,
       // Pay mode, every hand in [hands] before the flash (a tag check compares both palms).
       if (allHands) 'all_hands': true,
+      // The sharpest crops of each hand, CLAHE'd, for the enclave's own palm model (sealed in
+      // the enrolment or own-phone check; never stored on the phone).
+      if (claheCrops > 0) 'clahe_crops': claheCrops.clamp(1, 8),
     };
     // Subscribe before native code can emit, so no early event is lost.
     _hub.stream;
@@ -355,11 +359,13 @@ class ZiroVision {
   /// Per-charge integrity over [requestHash] = sha256(challenge_id ‖ nonce).
   /// Throws [PlatformException] `integrity_failed` if no token comes within
   /// [integrityTimeout] (Play Integrity and App Attest have no timeout of their own).
-  Future<IntegrityResult> integrityToken({required Uint8List requestHash}) async {
+  /// [alias]: whose App Attest key asserts on iOS (default the till's `ziro_device`).
+  Future<IntegrityResult> integrityToken({required Uint8List requestHash, String? alias}) async {
     // A browser has no integrity service; the enclave asks for the PIN instead.
     if (kIsWeb) return const IntegrityResult();
     final r = await _method.invokeMapMethod<String, Object?>('integrityToken', {
       'request_hash': base64.encode(requestHash),
+      'alias': ?alias,
     }).timeout(
       integrityTimeout,
       onTimeout: () => throw PlatformException(code: 'integrity_failed', message: 'timeout'),

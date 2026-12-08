@@ -352,3 +352,20 @@ class ZiroReceipt {
   String get receiptSig => raw['receipt_sig'] as String;
   String get enclavePk => raw['enclave_pk'] as String;
 }
+
+
+/// `POST /charges/:id/self/start`: a single-use ticket for one own-phone palm check.
+class ZiroSelfStart {
+  ZiroSelfStart(this.raw);
+  final Map<String, dynamic> raw;
+  String get ticket => raw['ticket'] as String;
+  String get nonce => raw['nonce'] as String;
+  String get chargeId => raw['charge_id'] as String;
+  String get businessName => raw['business_name'] as String? ?? '';
+  String get amountLabel => raw['amount_label'] as String? ?? '';
+  BigInt get amountBase => BigInt.tryParse('${raw['amount_base']}') ?? BigInt.zero;
+  ZiroEnclaveRef get enclave {
+    final e = Map<String, dynamic>.from(raw['enclave'] as Map);
+    return ZiroEnclaveRef(url: e['url'] as String, ed25519Pk: e['ed25519_pk'] as String, x25519Pk: e['x25519_pk'] as String);
+  }
+}

@@ -174,6 +174,33 @@ class ZiroApi {
     {'transaction_data_bcs': transactionDataBcs, 'user_signature': userSignature},
   );
 
+  // ── Paying from your own phone (ZendID own-phone check) ───────────────────
+
+  /// Today's registration challenge (base64) for this person's own phone.
+  Future<String> selfDeviceChallenge() async =>
+      (await _call('GET', '/me/devices/challenge'))['challenge'] as String;
+
+  /// `{device_id, self_credential, expires_ms, attested}`.
+  Future<Map<String, dynamic>> registerSelfDevice(Map<String, dynamic> registration) =>
+      _call('POST', '/me/devices', registration);
+
+  /// The charge as the customer sees it: `{charge_id, status, business_name, amount_label, ...}`.
+  Future<Map<String, dynamic>> chargeView(String chargeId) =>
+      _call('GET', '/charges/${Uri.encodeComponent(chargeId)}/view');
+
+  /// `{ticket, nonce, enclave, charge_id, merchant_address, business_name, amount_base, amount_label}`.
+  Future<Map<String, dynamic>> selfStart(String chargeId, String deviceId) =>
+      _call('POST', '/charges/${Uri.encodeComponent(chargeId)}/self/start', {'device_id': deviceId});
+
+  Future<ZiroSettled> selfPay(String chargeId, ZiroApproval approval) async => ZiroSettled(
+        await _call('POST', '/charges/${Uri.encodeComponent(chargeId)}/self/pay', {'approval': approval.raw}),
+      );
+
+  /// The till's view while a customer pays from their phone: `{status, customer_paying}`, or
+  /// the paid payment.
+  Future<Map<String, dynamic>> chargeStatus(String chargeId) =>
+      _call('GET', '/charges/${Uri.encodeComponent(chargeId)}');
+
   // ── Customer ──────────────────────────────────────────────────────────────
 
   Future<ZiroCustomerStatus> me() async =>

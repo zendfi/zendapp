@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
@@ -31,6 +31,12 @@ const _kDeviceId = 'ziro.device_id';
 const _kCredential = 'ziro.device_credential';
 const _kCredentialExpiry = 'ziro.device_credential_expires';
 const _kRecord = 'ziro.device';
+// The customer's own phone (paying from it): its own key, separate from a till's.
+const _kSelfAlias = 'ziro_self';
+const _kSelfRecord = 'ziro.self_device';
+
+/// The enclave's own palm model, which reads the crops sent with an own-phone check.
+const kZiroOwnModel = 'palm-v3l-1';
 
 /// A merchant phone's registration. Phones: secure storage. Web: IndexedDB next to the
 /// browser's device key (the web's secure storage is wiped when the tab closes).
@@ -254,6 +260,120 @@ class ZiroService {
     if (r is! ZiroApproved) return r;
     final a = r.approval;
     if (a.chargeId != charge.chargeId || a.amountBase != charge.amountBase || a.enclavePk != charge.enclave.ed25519Pk) {
+      throw const ZiroSafetyStop('approval does not match the charge');
+    }
+    final msg = ziroPayMessage(
+      allowanceId: a.allowanceId,
+      accountId: a.accountId,
+      merchant: a.merchantAddress,
+      amount: a.amountBase,
+      fee: a.feeBase,
+      seq: a.seq,
+      expiresMs: a.expiresMs,
+      pinUsed: a.pinUsed,
+    );
+    final ok = await ziroEd25519Verify(publicKey: zB64(a.enclavePk), message: msg, signature: zB64(a.signature));
+    if (!ok) throw const ZiroSafetyStop('approval signature');
+    return r;
+  }
+
+  // ===================== own phone =====================
+
+  Future<ZiroDeviceRecord?> savedSelfDevice() async {
+    final saved = kIsWeb ? await vision.webDeviceRecordRead(_kSelfAlias) : await _storage.read(key: _kSelfRecord);
+    return ZiroDeviceRecord.fromJson(saved);
+  }
+
+  /// Makes this phone's own hardware key and registers it to the signed-in person.
+  Future<ZiroDeviceRecord> registerSelfPhone({String? replaces}) async {
+    final challenge = zB64(await api.selfDeviceChallenge());
+    final key = await vision.deviceKeyCreate(alias: _kSelfAlias, challenge: challenge);
+    final reg = {...key.toRegisterJson(), 'challenge': zToB64(challenge), 'replaces_device_id': ?replaces};
+    final r = await api.registerSelfDevice(reg);
+    final rec = ZiroDeviceRecord(r['device_id'] as String, r['self_credential'] as String, int.tryParse('${r['expires_ms']}') ?? 0);
+    if (kIsWeb) {
+      await vision.webDeviceRecordWrite(_kSelfAlias, rec.toJson());
+    } else {
+      await _storage.write(key: _kSelfRecord, value: rec.toJson());
+    }
+    return rec;
+  }
+
+  /// A registered phone that's still good, setting one up (or again) when needed.
+  Future<ZiroDeviceRecord> selfPhone() async {
+    final saved = await savedSelfDevice();
+    if (saved != null && saved.fresh) return saved;
+    return registerSelfPhone(replaces: saved?.deviceId);
+  }
+
+  Future<void> forgetSelfPhone() async {
+    await vision.webDeviceRecordDelete(_kSelfAlias);
+    await _storage.delete(key: _kSelfRecord);
+  }
+
+  /// `sha256("zend-ziro-self-v1" || op || 0x00 || nonce)`: what an own-phone request is tied to.
+  static Future<Uint8List> selfRequestHash(String op, String nonce) =>
+      zSha256(zCat([zUtf8('zend-ziro-self-v1'), zUtf8(op), [0], zUtf8(nonce)]));
+
+  Future<Map<String, dynamic>> _selfEnvelope(
+    ZiroSelfStart start,
+    ZiroDeviceRecord device,
+    String op,
+    String bind,
+    Map<String, dynamic> payload, {
+    String? scanId,
+  }) async {
+    final e = start.enclave;
+    final pt = zUtf8(jsonEncode(payload));
+    final sealed = await Hpke().seal(
+      recipientPublicKey: zB64(e.x25519Pk),
+      info: zUtf8(kZiroHpkeInfo),
+      aad: ziroAad(op, bind),
+      plaintext: pt,
+    );
+    zWipe(pt);
+    final digest = await ziroDeviceDigest(op, bind, sealed.enc, sealed.ciphertext);
+    final sig = await vision.deviceKeySign(alias: _kSelfAlias, data: digest);
+    return _post('${e.url}/v1/$op', {
+      'ticket': start.ticket,
+      'device_id': device.deviceId,
+      'self_credential': device.credential,
+      'scan_id': ?scanId,
+      'enc': zToB64(sealed.enc),
+      'ciphertext': zToB64(sealed.ciphertext),
+      'device_sig': zToB64(sig),
+    });
+  }
+
+  /// One palm, checked 1:1 against the signed-in person by the enclave's own model.
+  Future<ZiroScanResult> selfCheck(ZiroSelfStart start, ZiroDeviceRecord device, CapturedEvent cap) async {
+    await verifyEnclave(start.enclave);
+    final crops = [for (final p in cap.palms) ...p.crops];
+    if (crops.isEmpty) throw const ZiroException(ZiroCopy.failed);
+    Map<String, Object?>? integrity;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      final hash = await selfRequestHash('self/check', start.nonce);
+      final i = await vision.integrityToken(requestHash: hash, alias: _kSelfAlias);
+      integrity = {'assertion': i.assertion, 'client_data_hash': i.clientDataHash};
+    }
+    final r = await _selfEnvelope(start, device, 'self/check', start.nonce, {
+      'model_version': kZiroOwnModel,
+      'crops': crops,
+      'integrity': integrity,
+    });
+    return _checkedSelf(ZiroScanResult.fromJson(r), start);
+  }
+
+  Future<ZiroScanResult> selfPin(ZiroSelfStart start, ZiroDeviceRecord device, String scanId, String pin) async {
+    final r = await _selfEnvelope(start, device, 'self/pin', scanId, {'pin': pin}, scanId: scanId);
+    return _checkedSelf(ZiroScanResult.fromJson(r), start);
+  }
+
+  /// The approval must be from this charge's enclave, for exactly this charge and amount.
+  Future<ZiroScanResult> _checkedSelf(ZiroScanResult r, ZiroSelfStart start) async {
+    if (r is! ZiroApproved) return r;
+    final a = r.approval;
+    if (a.chargeId != start.chargeId || a.amountBase != start.amountBase || a.enclavePk != start.enclave.ed25519Pk) {
       throw const ZiroSafetyStop('approval does not match the charge');
     }
     final msg = ziroPayMessage(

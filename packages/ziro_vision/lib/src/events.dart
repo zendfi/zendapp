@@ -65,10 +65,14 @@ enum ErrorCode {
 
 /// One palm template: f16×256 base64, L2-normalised.
 class PalmTemplate {
-  const PalmTemplate({required this.hand, required this.embedding});
+  const PalmTemplate({required this.hand, required this.embedding, this.crops = const []});
 
   final Hand hand;
   final String embedding;
+
+  /// With `claheCrops: n`: up to n of this hand's sharpest crops, base64 of 224×224 bytes,
+  /// CLAHE'd. Sent sealed to the enclave; never part of [toJson].
+  final List<String> crops;
 
   Float32List decode() => F16.decodeBase64(embedding, expectedLength: 256);
 
@@ -272,7 +276,11 @@ class CapturedEvent extends ZiroVisionEvent {
       if (hand == null) {
         throw FormatException('bad hand: ${pm['hand']}');
       }
-      palms.add(PalmTemplate(hand: hand, embedding: pm['embedding'] as String));
+      palms.add(PalmTemplate(
+        hand: hand,
+        embedding: pm['embedding'] as String,
+        crops: [for (final c in _list(pm['crops'])) c as String],
+      ));
     }
     final flash = m['flash'];
     final samples = m['samples'];

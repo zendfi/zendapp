@@ -7,15 +7,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
 /// Where the camera is used. Each remembers its own choice.
-enum ZiroCameraUse { enroll, till, study }
+enum ZiroCameraUse { enroll, till, study, own }
 
 abstract final class ZiroCameraPrefs {
   static String _key(ZiroCameraUse u) => 'ziro.camera.${u.name}';
 
-  /// The saved choice, or the back camera.
-  static Future<CameraFacing> load(ZiroCameraUse use) async {
+  /// The saved choice, or [fallback] (the back camera unless said otherwise).
+  static Future<CameraFacing> load(ZiroCameraUse use, {CameraFacing fallback = CameraFacing.back}) async {
     final p = await SharedPreferences.getInstance();
-    return CameraFacing.parse(p.getString(_key(use)) ?? CameraFacing.back.name);
+    return CameraFacing.parse(p.getString(_key(use)) ?? fallback.name);
   }
 
   static Future<void> save(ZiroCameraUse use, CameraFacing f) async {

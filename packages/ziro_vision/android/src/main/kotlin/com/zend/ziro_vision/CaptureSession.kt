@@ -76,7 +76,9 @@ class CaptureSession(
     private var deadlineMs = 0L
     private val good = mutableListOf<Pair<Double, FloatArray>>()
     private val geometry = mutableListOf<DoubleArray>()
-    private val palmsDone = mutableListOf<Map<String, String>>()
+    private val palmsDone = mutableListOf<Map<String, Any>>()
+    /** `clahe_crops`: how many of each hand's sharpest crops to return, CLAHE'd. */
+    private var claheCrops = 0
     private val neutralCrops = mutableListOf<String>()
     private val flashFrames = mutableListOf<Map<String, String>>()
     private val landmarkTrack = mutableListOf<Map<String, String>>()
@@ -184,6 +186,7 @@ class CaptureSession(
         colourMs = (args["colour_ms"] as? Number)?.toInt() ?: 120
         deadlineMs = SystemClock.elapsedRealtime() + ((args["timeout_ms"] as? Number)?.toLong() ?: 30_000L)
         samples = args["samples"] as? Boolean ?: false
+        claheCrops = ((args["clahe_crops"] as? Number)?.toInt() ?: 0).coerceIn(0, 8)
         resetBuffers()
         palmsDone.clear()
         firstLabel = null
@@ -339,7 +342,7 @@ class CaptureSession(
         guide("ok")
         lastQuad = quad
         good.add(sharp to palm.embed(crop))
-        if (samples) goodCrops.add(sharp to crop.copyOf())
+        if (samples || claheCrops > 0) goodCrops.add(sharp to crop.copyOf())
         geometry.add(ImageMath.handGeometry(pts))
         if (wantFace && faceEmbeddings.size < 4) captureFace(rgb, w, h, mp, tUs)
         if (mode == "pay" && facing == "front" && neutralCrops.size < 2) {
@@ -350,7 +353,12 @@ class CaptureSession(
         if (firstLabel == null && handed.isNotEmpty()) firstLabel = handed
         val best = good.sortedByDescending { it.first }.take(needFrames).map { it.second }
         // Labelled by the order the customer was asked for (left, then right).
-        palmsDone.add(mapOf("hand" to target, "embedding" to b64(F16.encode(Stub.average(best)))))
+        val done = mutableMapOf<String, Any>("hand" to target, "embedding" to b64(F16.encode(Stub.average(best))))
+        if (claheCrops > 0) {
+            done["crops"] = goodCrops.sortedByDescending { it.first }.take(claheCrops).map { b64(ImageMath.clahe(it.second)) }
+        }
+        palmsDone.add(done)
+        if (!samples) { goodCrops.forEach { it.second.fill(0) }; goodCrops.clear() }
         if (samples) {
             val crops = goodCrops.sortedByDescending { it.first }.take(needFrames).map { b64(it.second) }
             sampleHands.add(mapOf("hand" to target, "crops" to crops))

@@ -44,7 +44,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var deadline = Date()
     private var good: [(Double, [Float])] = []
     private var geometry: [[Double]] = []
-    private var palmsDone: [[String: String]] = []
+    private var palmsDone: [[String: Any]] = []
     private var neutralCrops: [String] = []
     private var flashFrames: [[String: String]] = []
     private var track: [[String: String]] = []
@@ -52,6 +52,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var faceVecs: [[Float]] = []
     // Study only (`samples: true`): the raw crops behind the templates, for the consented study.
     private var samples = false
+    /// `clahe_crops`: how many of each hand's sharpest crops to return, CLAHE'd.
+    private var claheCrops = 0
     private var goodCrops: [(Double, [UInt8])] = []
     private var sampleHands: [[String: Any]] = []
     private var faceCrops: [String] = []
@@ -243,6 +245,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         colourMs = a["colour_ms"] as? Int ?? 120
         deadline = Date().addingTimeInterval(Double(a["timeout_ms"] as? Int ?? 30000) / 1000)
         samples = a["samples"] as? Bool ?? false
+        claheCrops = min(max(a["clahe_crops"] as? Int ?? 0, 0), 8)
         reset(); palmsDone = []; firstLabel = nil
         lock(false)
         phase = .neutral
@@ -314,7 +317,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         guide("ok")
         lastQuad = quad
         good.append((sharp, embedPalm(crop)))
-        if samples { goodCrops.append((sharp, crop)) }
+        if samples || claheCrops > 0 { goodCrops.append((sharp, crop)) }
         geometry.append(ImageMath.geometry(pts))
         if wantFace && faceVecs.count < 4, let det = try? faces?.detect(videoFrame: img, timestampInMilliseconds: Int(tUs / 1000)).detections.first {
             let b = det.boundingBox, s = Double(max(b.width, b.height)) * 1.2, cx = Double(b.midX), cy = Double(b.midY)
@@ -330,7 +333,12 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         guard good.count >= 8 else { return }
         if firstLabel == nil && !handed.isEmpty { firstLabel = handed }
         let best = good.sorted { $0.0 > $1.0 }.prefix(8).map { $0.1 }
-        palmsDone.append(["hand": target, "embedding": b64(F16.encode(Stub.average(Array(best))))])
+        var done: [String: Any] = ["hand": target, "embedding": b64(F16.encode(Stub.average(Array(best))))]
+        if claheCrops > 0 {
+            done["crops"] = goodCrops.sorted { $0.0 > $1.0 }.prefix(claheCrops).map { b64(Data(ImageMath.clahe($0.1))) }
+        }
+        palmsDone.append(done)
+        if !samples { goodCrops = [] }
         if samples {
             let crops = goodCrops.sorted { $0.0 > $1.0 }.prefix(8).map { b64(Data($0.1)) }
             sampleHands.append(["hand": target, "crops": crops])
@@ -421,7 +429,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
 
     private func integrityToken(_ a: [String: Any], _ result: @escaping FlutterResult) {
         guard let hash = (a["request_hash"] as? String).flatMap({ Data(base64Encoded: $0) }),
-              let keyId = UserDefaults.standard.string(forKey: "ziro.attest.ziro_device") else {
+              let keyId = UserDefaults.standard.string(forKey: "ziro.attest.\(a["alias"] as? String ?? "ziro_device")") else {
             result(FlutterError(code: "integrity_failed", message: "no attested key", details: nil)); return
         }
         DCAppAttestService.shared.generateAssertion(keyId, clientDataHash: hash) { assertion, err in

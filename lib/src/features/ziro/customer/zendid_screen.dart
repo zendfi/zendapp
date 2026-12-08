@@ -31,7 +31,7 @@ import '../shared/ziro_service.dart';
 import 'palm_study_screen.dart';
 
 /// Bump when counsel changes the consent text.
-const kZiroConsentVersion = 'draft-2026-12';
+const kZiroConsentVersion = 'draft-2026-12b';
 
 class ZendIdScreen extends StatefulWidget {
   const ZendIdScreen({super.key});
@@ -296,7 +296,7 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
           ZendSettingsTile(
             icon: PhosphorIconsRegular.scan,
             label: 'Scan your palms again',
-            subtitle: 'Do this after an app update so shops recognise you',
+            subtitle: 'After an app update, and to pay from your phone with one palm',
             onTap: _busy ? null : () => _open(PalmPayRescanScreen(svc: _svc!)),
           ),
           ZendSettingsTile(
@@ -471,7 +471,9 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
             break;
         }
       });
-      await widget.svc.vision.startCapture(mode: CaptureMode.enroll, face: widget.face, timeout: const Duration(seconds: 60));
+      // The 4 sharpest crops of each hand also go, sealed, to the enclave's own palm model, so
+      // this phone can pay with one palm later. Read once there and never kept.
+      await widget.svc.vision.startCapture(mode: CaptureMode.enroll, face: widget.face, claheCrops: 4, timeout: const Duration(seconds: 60));
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
     }
@@ -595,6 +597,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
       final receipt = await widget.svc.sendRecord(start, {
         'model_version': cap.modelVersion,
         'palms': [for (final p in cap.palms) p.toJson()],
+        'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
         'geometry': cap.geometry,
         'face': cap.face,
         'pin': _pin,
@@ -638,7 +641,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
           const SizedBox(height: 12),
           // DRAFT for counsel review (R13.3). Replace with approved text and bump kZiroConsentVersion.
           Text(
-            '• We read the lines of both palms with your camera and turn them into numbers. Photos never leave your phone.\n'
+            '• We read the lines of both palms with your camera and turn them into numbers. A few pictures of each palm go, locked, to Zend\'s secure matching system, which reads them once and deletes them. Pictures are never kept.\n'
             '• Those numbers are locked so only Zend\'s secure matching system can read them, and kept until you turn ZendID off.\n'
             '• Turning ZendID off destroys them for good.\n'
             '• You set the limits. Shops can never take more than you allow.\n'
@@ -868,6 +871,7 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
       final receipt = await widget.svc.sendRecord(start, {
         'model_version': cap.modelVersion,
         'palms': [for (final p in cap.palms) p.toJson()],
+        'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
         'geometry': cap.geometry,
         'face': null,
       }, update: true);
