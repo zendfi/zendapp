@@ -42,6 +42,8 @@ import kotlin.math.min
  */
 /** Palm width (|P5−P17|) as a share of the frame's short side, below which we ask to come closer. */
 private const val MIN_PALM_WIDTH = 0.12
+/** Placeholder for frames kept without palm details (`embed` false). */
+private val NO_EMBEDDING = FloatArray(0)
 
 class CaptureSession(
     private val ctx: Context,
@@ -79,6 +81,8 @@ class CaptureSession(
     private val palmsDone = mutableListOf<Map<String, Any>>()
     /** `clahe_crops`: how many of each hand's sharpest crops to return, CLAHE'd. */
     private var claheCrops = 0
+    /** False: frames aren't run through the palm model (payments send crops only). */
+    private var embed = true
     private val neutralCrops = mutableListOf<String>()
     private val flashFrames = mutableListOf<Map<String, String>>()
     private val landmarkTrack = mutableListOf<Map<String, String>>()
@@ -101,7 +105,9 @@ class CaptureSession(
 
     private fun post(m: Map<String, Any?>) = main.post { emit(m) }
 
-    fun prepare(): Map<String, Any?> {
+    /** [palmModel] false: only the hand finder (for captures with `embed` false). */
+    @Synchronized
+    fun prepare(palmModel: Boolean = true): Map<String, Any?> {
         if (hands == null) {
             val base = BaseOptions.builder().setModelAssetPath(assetPath("hand_landmarker.task"))
             hands = try {
@@ -120,10 +126,12 @@ class CaptureSession(
                 true
             } catch (_: Exception) { false }
         }
-        palm.load()
+        if (palmModel && !palm.loaded) {
+            palm.load()
+            // Warm the embedder on a blank crop so the first real frame is fast. Once.
+            palm.embed(ByteArray(ImageMath.ROI * ImageMath.ROI))
+        }
         if (faceAvailable) face.load()
-        // Warm the embedder on a blank crop so the first real frame is fast.
-        palm.embed(ByteArray(ImageMath.ROI * ImageMath.ROI))
         return mapOf("model_version" to palm.version, "face_model_version" to if (faceAvailable) face.version else null)
     }
 
@@ -187,6 +195,9 @@ class CaptureSession(
         deadlineMs = SystemClock.elapsedRealtime() + ((args["timeout_ms"] as? Number)?.toLong() ?: 30_000L)
         samples = args["samples"] as? Boolean ?: false
         claheCrops = ((args["clahe_crops"] as? Number)?.toInt() ?: 0).coerceIn(0, 8)
+        embed = args["embed"] as? Boolean ?: true
+        // A capture that needs palm details on a session prepared without the palm model.
+        if (embed) palm.load()
         resetBuffers()
         palmsDone.clear()
         firstLabel = null
@@ -341,7 +352,7 @@ class CaptureSession(
         if (sharp < minSharpness) { guide("hold_still"); return }
         guide("ok")
         lastQuad = quad
-        good.add(sharp to palm.embed(crop))
+        good.add(sharp to if (embed) palm.embed(crop) else NO_EMBEDDING)
         if (samples || claheCrops > 0) goodCrops.add(sharp to crop.copyOf())
         geometry.add(ImageMath.handGeometry(pts))
         if (wantFace && faceEmbeddings.size < 4) captureFace(rgb, w, h, mp, tUs)
@@ -353,7 +364,7 @@ class CaptureSession(
         if (firstLabel == null && handed.isNotEmpty()) firstLabel = handed
         val best = good.sortedByDescending { it.first }.take(needFrames).map { it.second }
         // Labelled by the order the customer was asked for (left, then right).
-        val done = mutableMapOf<String, Any>("hand" to target, "embedding" to b64(F16.encode(Stub.average(best))))
+        val done = mutableMapOf<String, Any>("hand" to target, "embedding" to if (embed) b64(F16.encode(Stub.average(best))) else "")
         if (claheCrops > 0) {
             done["crops"] = goodCrops.sortedByDescending { it.first }.take(claheCrops).map { b64(ImageMath.clahe(it.second)) }
         }

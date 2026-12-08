@@ -18,6 +18,7 @@ import '../shared/ziro_camera.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
+import '../shared/ziro_scanner.dart';
 import '../shared/ziro_service.dart';
 import 'zendid_screen.dart';
 
@@ -40,6 +41,10 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   String _message = '';
   bool _rescan = false;
   double _progress = 0;
+  /// The hand finder is loaded; the last guide code; the palm was read.
+  bool _ready = false;
+  String? _code;
+  bool _done = false;
   CameraFacing _facing = CameraFacing.front;
   bool _switching = false;
   ZiroSelfStart? _start;
@@ -81,6 +86,8 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
         _step = _S.ready;
       });
       _facing = await ZiroCameraPrefs.load(ZiroCameraUse.own, fallback: CameraFacing.front);
+      // Load the hand finder while they check the shop and the amount.
+      _s.vision.prepare(palmModel: false).ignore();
     } catch (e) {
       _fail(ziroErrorText(e));
     }
@@ -120,11 +127,17 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
       _step = _S.palm;
       _guide = ZiroCopy.onePalm;
       _progress = 0;
+      _code = null;
+      _done = false;
     });
-    await _s.vision.prepare();
-    // One palm, either hand; 2 crops go sealed to the enclave. No colour flash: the phone's
-    // own hardware proof (or the PIN) is the check here.
-    await _s.vision.startCapture(mode: CaptureMode.pay, claheCrops: kZiroCheckCrops, timeout: const Duration(seconds: 30));
+    // Usually already loaded (started when the screen opened).
+    await _s.vision.prepare(palmModel: false);
+    if (!mounted) return;
+    setState(() => _ready = true);
+    // One palm, either hand; 2 crops go sealed to the enclave, which reads them with its own
+    // model, so the phone's palm model doesn't run. No colour flash: the phone's own hardware
+    // proof (or the PIN) is the check here.
+    await _s.vision.startCapture(mode: CaptureMode.pay, claheCrops: kZiroCheckCrops, embed: false, timeout: const Duration(seconds: 30));
   }
 
   Future<void> _switchCamera() async {
@@ -145,11 +158,17 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   void _onEvent(ZiroVisionEvent e) {
     switch (e) {
       case GuideEvent(:final rawCode):
-        if (_step == _S.palm) setState(() => _guide = rawCode == 'show_palm' ? ZiroCopy.onePalm : ziroGuideCopy(rawCode));
+        if (_step == _S.palm) {
+          setState(() {
+            _code = rawCode;
+            _guide = rawCode == 'show_palm' ? ZiroCopy.onePalm : ziroGuideCopy(rawCode);
+          });
+        }
       case ProgressEvent(:final fraction):
         if (_step == _S.palm) {
           setState(() {
             _progress = fraction;
+            _code = 'ok';
             _guide = ZiroCopy.holdStill;
           });
         }
@@ -163,9 +182,15 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   }
 
   Future<void> _check(CapturedEvent cap) async {
+    // The tick shows for a moment while the check is already on its way.
+    setState(() => _done = true);
+    final check = _s.selfCheck(_start!, _device!, cap);
+    check.ignore();
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted) return;
     setState(() => _step = _S.checking);
     try {
-      await _handle(await _s.selfCheck(_start!, _device!, cap));
+      await _handle(await check);
     } catch (e) {
       _fail(ziroErrorText(e));
     }
@@ -257,20 +282,14 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
           Text('$_amount · $_business', style: t(16, c: zt.textSecondary)),
           const SizedBox(height: 12),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Stack(fit: StackFit.expand, children: [
-                ZiroPreview(vision: _s.vision, facing: _facing, onError: (e) => _fail(ziroCameraErrorCopy(e.code))),
-                Positioned(top: 10, right: 10, child: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera)),
-              ]),
+            child: ZiroScanner(
+              preview: ZiroPreview(vision: _s.vision, facing: _facing, onError: (e) => _fail(ziroCameraErrorCopy(e.code))),
+              phase: ziroScanPhase(ready: _ready, rawCode: _code, progress: _progress, done: _done),
+              progress: _progress,
+              topRight: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
             ),
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(value: _progress, minHeight: 6, backgroundColor: zt.border, color: zt.accent),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Text(_guide, style: t(20, w: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text(ZiroCopy.handsLength, style: t(14, c: zt.textSecondary)),

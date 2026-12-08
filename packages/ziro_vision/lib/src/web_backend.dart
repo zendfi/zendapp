@@ -88,11 +88,14 @@ class ZiroWebBackend {
     return PlatformException(code: code, message: msg);
   }
 
-  Future<Map<String, Object?>> prepare() async {
+  /// [palmModel] false: only the hand finder (about 23 MB less to fetch than with the palm
+  /// model), for captures with `embed: false`.
+  Future<Map<String, Object?>> prepare({bool palmModel = true}) async {
     try {
       final s = await _load();
       await s.prepare().toDart;
       _engine.prepare();
+      if (!palmModel) return {'model_version': _engine.palmVersion, 'face_model_version': null};
       // The real palm model if it's deployed; otherwise the stub. A model that fails its
       // hash check throws (model_failed) rather than quietly falling back.
       final version = (await s.prepareEmbedder().toDart)?.toDart;
@@ -140,7 +143,7 @@ class ZiroWebBackend {
     final _Size size;
     try {
       s = await _load();
-      await prepare();
+      await prepare(palmModel: args['embed'] != false);
       size = await s.openCamera(((args['camera'] as String?) ?? _facing).toJS).toDart;
     } catch (e) {
       throw _err(e, 'camera_failed');

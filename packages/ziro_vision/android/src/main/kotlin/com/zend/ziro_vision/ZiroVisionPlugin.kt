@@ -61,7 +61,8 @@ class ZiroVisionPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
         when (call.method) {
             "prepare" -> scope.launch {
                 try {
-                    val r = withContext(Dispatchers.Default) { session().prepare() }
+                    val palmModel = call.argument<Boolean>("palm_model") ?: true
+                    val r = withContext(Dispatchers.Default) { session().prepare(palmModel) }
                     keys?.let { k -> launch { k.prepareIntegrity() } }
                     result.success(r)
                 } catch (e: Exception) { result.error("model_failed", e.message, null) }

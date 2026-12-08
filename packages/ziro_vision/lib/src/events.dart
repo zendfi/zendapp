@@ -68,6 +68,8 @@ class PalmTemplate {
   const PalmTemplate({required this.hand, required this.embedding, this.crops = const []});
 
   final Hand hand;
+
+  /// f16×256 base64 from the phone's palm model; empty for a capture with `embed: false`.
   final String embedding;
 
   /// With `claheCrops: n`: up to n of this hand's sharpest crops, base64 of 224×224 bytes,
@@ -278,7 +280,7 @@ class CapturedEvent extends ZiroVisionEvent {
       }
       palms.add(PalmTemplate(
         hand: hand,
-        embedding: pm['embedding'] as String,
+        embedding: pm['embedding'] as String? ?? '',
         crops: [for (final c in _list(pm['crops'])) c as String],
       ));
     }

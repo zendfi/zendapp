@@ -27,6 +27,7 @@ import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
 import '../shared/ziro_pin_rules.dart';
 import '../shared/ziro_camera.dart';
+import '../shared/ziro_scanner.dart';
 import '../shared/ziro_service.dart';
 import 'palm_study_screen.dart';
 
@@ -402,11 +403,23 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
   /// 0..1 for the hand being read; how many hands are done.
   double _progress = 0;
   int _handsDone = 0;
+  /// The palm reader is loaded; the last guide code; the tick after a palm.
+  bool _ready = false;
+  String? _code;
+  bool _tick = false;
 
   @override
   void initState() {
     super.initState();
     _init();
+  }
+
+  /// The tick for a moment after each palm.
+  void _flashTick() {
+    setState(() => _tick = true);
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _tick = false);
+    });
   }
 
   Future<void> _init() async {
@@ -433,6 +446,8 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
         _error = null;
         _progress = 0;
         _handsDone = 0;
+        _code = null;
+        _tick = false;
       });
       await _start();
     } catch (e) {
@@ -444,26 +459,35 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
 
   Future<void> _start() async {
     try {
-      if (mounted) setState(() => _guide = 'Getting the palm reader ready…');
+      // Usually loaded already (started when set-up opened). Meanwhile the camera is on and the
+      // scanner says "Getting ready", so the customer can line up their hand.
       await widget.svc.vision.prepare();
-      if (mounted) setState(() => _guide = _handsDone == 0 ? 'Show your left palm' : 'Now show your right palm');
+      if (!mounted) return;
+      setState(() => _ready = true);
       _sub?.cancel();
       _sub = widget.svc.vision.events.listen((e) {
         switch (e) {
           case GuideEvent(:final rawCode):
-            setState(() => _guide = ziroGuideCopy(rawCode));
+            setState(() {
+              _code = rawCode;
+              _guide = ziroGuideCopy(rawCode);
+            });
           case ProgressEvent(:final fraction):
             setState(() {
               _progress = fraction;
+              _code = 'ok';
               _guide = 'Hold still, reading your palm…';
             });
           case HandDoneEvent(:final hand):
             setState(() {
               _handsDone++;
               _progress = 0;
+              _code = null;
               _guide = hand == Hand.left ? 'Left palm done. Now show your right palm' : 'Both palms done';
             });
+            _flashTick();
           case CapturedEvent():
+            setState(() => _tick = true);
             widget.onCaptured(e);
           case ErrorEvent(:final rawCode):
             setState(() => _error = ziroCameraErrorCopy(rawCode));
@@ -496,19 +520,17 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: facing == null
-              ? const SizedBox.expand()
-              : Stack(fit: StackFit.expand, children: [
-                  ZiroPreview(
+              ? const ColoredBox(color: Colors.black, child: SizedBox.expand())
+              : ZiroScanner(
+                  preview: ZiroPreview(
                     vision: widget.svc.vision,
                     facing: facing,
                     onError: (e) => setState(() => _error = ziroCameraErrorCopy(e.code)),
                   ),
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: ZiroCameraSwitch(facing: facing, onPressed: _switching ? null : _switch),
-                  ),
-                ]),
+                  phase: ziroScanPhase(ready: _ready, rawCode: _code, progress: _progress, done: _tick),
+                  progress: _progress,
+                  topRight: ZiroCameraSwitch(facing: facing, onPressed: _switching ? null : _switch),
+                ),
         ),
       ),
       const SizedBox(height: 12),
@@ -535,6 +557,14 @@ class PalmPayEnrollScreen extends StatefulWidget {
 
 class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
   _E _step = _E.consent;
+
+  @override
+  void initState() {
+    super.initState();
+    // Load the palm reader while they read the consent screen.
+    widget.svc.vision.prepare().ignore();
+  }
+
   bool _agree = false;
   bool _face = false;
   ZiroEnrollStart? _start;
@@ -848,6 +878,8 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
   @override
   void initState() {
     super.initState();
+    // Load the palm reader while they confirm it's them.
+    widget.svc.vision.prepare().ignore();
     _begin();
   }
 

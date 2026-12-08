@@ -54,6 +54,8 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     private var samples = false
     /// `clahe_crops`: how many of each hand's sharpest crops to return, CLAHE'd.
     private var claheCrops = 0
+    /// False: frames aren't run through the palm model (payments send crops only).
+    private var embed = true
     private var goodCrops: [(Double, [UInt8])] = []
     private var sampleHands: [[String: Any]] = []
     private var faceCrops: [String] = []
@@ -92,7 +94,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         let args = call.arguments as? [String: Any] ?? [:]
         switch call.method {
-        case "prepare": queue.async { self.prepare(result) }
+        case "prepare": let withPalm = args["palm_model"] as? Bool ?? true; queue.async { self.prepare(withPalm: withPalm, result) }
         case "openPreview": openPreview(args["facing"] as? String == "back" ? "back" : "front", result)
         case "closePreview":
             queue.async { if self.phase != .neutral && self.phase != .flash { self.session?.stopRunning() } }
@@ -116,7 +118,24 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
 
     // MARK: models
 
-    private func prepare(_ result: @escaping FlutterResult) {
+    private var palmLoaded: Bool { palmModel != nil || !palmMatrix.isEmpty }
+    /// The phone's palm model, or the stub without one. Queue only.
+    private func loadPalm() throws {
+        if palmLoaded { return }
+        if let mp = asset("palm_embedding.tflite") {
+            let delegate = CoreMLDelegate()
+            palmModel = try Interpreter(modelPath: mp, delegates: delegate.map { [$0] } ?? [])
+            try palmModel?.allocateTensors()
+            if let jp = asset("palm_embedding.json"), let d = FileManager.default.contents(atPath: jp),
+               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                palmVersion = j["model_version"] as? String ?? "palm-0"
+            }
+        } else {
+            palmMatrix = Stub.matrix(seed: Stub.palmSeed, rows: 256)
+        }
+    }
+    /// `withPalm` false: only the hand finder (for captures with `embed` false).
+    private func prepare(withPalm: Bool, _ result: @escaping FlutterResult) {
         do {
             if hands == nil {
                 guard let path = asset("hand_landmarker.task") else { throw NSError(domain: "ziro", code: 1) }
@@ -131,20 +150,13 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
                     fo.runningMode = .video
                     faces = try? FaceDetector(options: fo)
                 }
-                if let mp = asset("palm_embedding.tflite") {
-                    let delegate = CoreMLDelegate()
-                    palmModel = try Interpreter(modelPath: mp, delegates: delegate.map { [$0] } ?? [])
-                    try palmModel?.allocateTensors()
-                    if let jp = asset("palm_embedding.json"), let d = FileManager.default.contents(atPath: jp),
-                       let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-                        palmVersion = j["model_version"] as? String ?? "palm-0"
-                    }
-                } else {
-                    palmMatrix = Stub.matrix(seed: Stub.palmSeed, rows: 256)
-                }
                 if faces != nil { faceMatrix = Stub.matrix(seed: Stub.faceSeed, rows: 512) }
             }
-            _ = embedPalm([UInt8](repeating: 0, count: 224 * 224))
+            if withPalm && !palmLoaded {
+                try loadPalm()
+                // Warm the embedder on a blank crop so the first real frame is fast. Once.
+                _ = embedPalm([UInt8](repeating: 0, count: 224 * 224))
+            }
             let r: [String: Any?] = ["model_version": palmVersion, "face_model_version": faces != nil ? faceVersion : nil]
             DispatchQueue.main.async { result(r.compactMapValues { $0 ?? NSNull() }) }
         } catch {
@@ -246,6 +258,9 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         deadline = Date().addingTimeInterval(Double(a["timeout_ms"] as? Int ?? 30000) / 1000)
         samples = a["samples"] as? Bool ?? false
         claheCrops = min(max(a["clahe_crops"] as? Int ?? 0, 0), 8)
+        embed = a["embed"] as? Bool ?? true
+        // A capture that needs palm details on a session prepared without the palm model.
+        if embed { try? loadPalm() }
         reset(); palmsDone = []; firstLabel = nil
         lock(false)
         phase = .neutral
@@ -316,7 +331,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         if sharp < 8 { guide("hold_still"); return }
         guide("ok")
         lastQuad = quad
-        good.append((sharp, embedPalm(crop)))
+        good.append((sharp, embed ? embedPalm(crop) : []))
         if samples || claheCrops > 0 { goodCrops.append((sharp, crop)) }
         geometry.append(ImageMath.geometry(pts))
         if wantFace && faceVecs.count < 4, let det = try? faces?.detect(videoFrame: img, timestampInMilliseconds: Int(tUs / 1000)).detections.first {
@@ -333,7 +348,7 @@ public class ZiroVisionPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Fl
         guard good.count >= 8 else { return }
         if firstLabel == nil && !handed.isEmpty { firstLabel = handed }
         let best = good.sorted { $0.0 > $1.0 }.prefix(8).map { $0.1 }
-        var done: [String: Any] = ["hand": target, "embedding": b64(F16.encode(Stub.average(Array(best))))]
+        var done: [String: Any] = ["hand": target, "embedding": embed ? b64(F16.encode(Stub.average(Array(best)))) : ""]
         if claheCrops > 0 {
             done["crops"] = goodCrops.sorted { $0.0 > $1.0 }.prefix(claheCrops).map { b64(Data(ImageMath.clahe($0.1))) }
         }

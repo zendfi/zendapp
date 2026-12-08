@@ -23,6 +23,7 @@ import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
 import '../shared/ziro_hpke.dart';
+import '../shared/ziro_scanner.dart';
 import '../shared/ziro_service.dart';
 import '../shared/ziro_study_bundle.dart';
 import 'ziro_activity.dart';
@@ -56,6 +57,10 @@ class _ZiroTillState extends State<ZiroTill> {
   CameraFacing _facing = CameraFacing.back;
   bool _switching = false;
   double _progress = 0;
+  /// The hand finder is loaded; the last guide code; the palm was read.
+  bool _ready = false;
+  String? _code;
+  bool _done = false;
   final _pinKey = GlobalKey<ZiroPinPadState>();
   /// Polls the charge while it's open: the customer may pay from their own phone instead.
   Timer? _poll;
@@ -164,12 +169,20 @@ class _ZiroTillState extends State<ZiroTill> {
       _step = _Step.palm;
       _guide = ZiroCopy.holdPalm;
       _progress = 0;
+      _code = null;
+      _done = false;
     });
+    // Only the hand finder: the enclave reads the crops with its own model. Usually loaded
+    // already (Ziro's home screen starts it); without it the camera would see no hands.
+    await _svc.vision.prepare(palmModel: false);
+    if (!mounted) return;
+    setState(() => _ready = true);
     // One palm, either hand. No colours: the PIN is the check at a shop, so the screen doesn't
     // flash and the till can face either way.
     await _svc.vision.startCapture(
       mode: CaptureMode.pay,
       colourMs: ch.colourMs,
+      embed: false,
       // The palm's sharpest crops, sealed to the enclave, which reads them and keeps nothing.
       claheCrops: kZiroCheckCrops,
       // Raw crops stay on this phone unless the payer opted in to share them (core says so
@@ -198,11 +211,17 @@ class _ZiroTillState extends State<ZiroTill> {
   void _onEvent(ZiroVisionEvent e) {
     switch (e) {
       case GuideEvent(:final rawCode):
-        if (_step == _Step.palm) setState(() => _guide = ziroGuideCopy(rawCode));
+        if (_step == _Step.palm) {
+          setState(() {
+            _code = rawCode;
+            _guide = ziroGuideCopy(rawCode);
+          });
+        }
       case ProgressEvent(:final fraction):
         if (_step == _Step.palm) {
           setState(() {
             _progress = fraction;
+            _code = 'ok';
             _guide = 'Hold still…';
           });
         }
@@ -218,10 +237,16 @@ class _ZiroTillState extends State<ZiroTill> {
 
   Future<void> _scan(CapturedEvent cap) async {
     _lastCapture = cap;
-    setState(() => _step = _Step.checking);
     _scans++;
+    // The tick shows for a moment while the scan is already on its way.
+    setState(() => _done = true);
+    final scan = _svc.scan(_charge!, widget.device, _challenge!, cap);
+    scan.ignore();
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted) return;
+    setState(() => _step = _Step.checking);
     try {
-      final r = await _svc.scan(_charge!, widget.device, _challenge!, cap);
+      final r = await scan;
       await _handle(r);
     } catch (e) {
       _fail(ziroErrorText(e));
@@ -445,34 +470,21 @@ class _ZiroTillState extends State<ZiroTill> {
         ]);
       case _Step.palm:
         middle = Column(mainAxisSize: MainAxisSize.min, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: SizedBox(
-              width: 280,
-              height: 360,
-              child: Stack(fit: StackFit.expand, children: [
-                ZiroPreview(
-                  vision: _svc.vision,
-                  facing: _facing,
-                  onError: (e) => _fail(ziroCameraErrorCopy(e.code)),
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
-                ),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 14),
           SizedBox(
             width: 280,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(value: _progress, minHeight: 6, backgroundColor: Colors.white24, color: Colors.white),
+            height: 360,
+            child: ZiroScanner(
+              preview: ZiroPreview(
+                vision: _svc.vision,
+                facing: _facing,
+                onError: (e) => _fail(ziroCameraErrorCopy(e.code)),
+              ),
+              phase: ziroScanPhase(ready: _ready, rawCode: _code, progress: _progress, done: _done),
+              progress: _progress,
+              topRight: ZiroCameraSwitch(facing: _facing, onPressed: _switching ? null : _switchCamera),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Text(_guide, style: white.copyWith(fontSize: 22, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
           const SizedBox(height: 6),
           Text(ZiroCopy.handsLength, style: white.copyWith(color: Colors.white70)),

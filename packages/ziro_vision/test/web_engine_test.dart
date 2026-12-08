@@ -223,6 +223,31 @@ void main() {
       expect(e.active, isFalse);
     });
 
+    test('pay without palm details: no model runs, crops only, an empty embedding', () {
+      final events = <Map<String, Object?>>[];
+      var clock = 0;
+      var embeds = 0;
+      final e = CaptureEngine(emit: events.add, nowMs: () => clock);
+      // A real model is loaded, but a capture with embed false must not use it.
+      e.useModel((c) async {
+        embeds++;
+        return Float32List(256);
+      }, 'palm-1');
+      e.start({'mode': 'pay', 'camera': 'back', 'clahe_crops': 2, 'embed': false, 'timeout_ms': 30000});
+      final lm = hand(right: true);
+      final handed = facing(lm, 'right') ? 'right' : 'left';
+      for (var i = 0; i < 8; i++) {
+        clock += 66;
+        e.onFrame(EngineFrame(rgba: frame(i), width: w, height: h, tUs: clock * 1000, landmarks: lm, handed: handed));
+      }
+      expect(embeds, 0);
+      final cap = CapturedEvent.fromMap(events.lastWhere((m) => m['type'] == 'captured'));
+      expect(cap.palms, hasLength(1));
+      expect(cap.palms.single.embedding, isEmpty);
+      expect(cap.palms.single.crops, hasLength(2));
+      expect(e.active, isFalse);
+    });
+
     test('times out', () {
       final events = <Map<String, Object?>>[];
       var clock = 0;

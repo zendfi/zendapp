@@ -63,7 +63,8 @@ class _ZiroHomeState extends State<ZiroHome> {
           d = null;
         }
         // Warm the palm models while the merchant looks at the screen.
-        if (m != null && m.active && d != null) svc.vision.prepare().ignore();
+        // Only the hand finder: the till sends crops, read by the enclave's own model.
+        if (m != null && m.active && d != null) svc.vision.prepare(palmModel: false).ignore();
       }
       if (!mounted) return;
       setState(() {

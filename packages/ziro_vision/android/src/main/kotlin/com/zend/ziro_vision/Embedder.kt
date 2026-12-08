@@ -98,10 +98,12 @@ class Embedder(private val ctx: Context, private val asset: String, private val 
     private var stubMatrix: FloatArray? = null
     var version: String = stubVersion
         private set
+    val loaded: Boolean get() = interpreter != null || stubMatrix != null
 
     private fun assetPath(name: String): String =
         FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("packages/ziro_vision/assets/models/$name")
 
+    @Synchronized
     fun load() {
         if (interpreter != null || stubMatrix != null) return
         try {

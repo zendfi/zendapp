@@ -86,6 +86,8 @@ class CaptureEngine {
   int _deadlineMs = 0;
   bool _samples = false;
   int _claheCrops = 0;
+  /// False: no palm details on the phone (no stub or model per frame); crops only.
+  bool _embed = true;
   String _camera = 'front';
   /// (sharpness, stub embedding or null, raw crop) per accepted frame.
   final _good = <(double, Float32List?, Uint8List)>[];
@@ -126,6 +128,7 @@ class CaptureEngine {
     _deadlineMs = nowMs() + ((a['timeout_ms'] as num?)?.toInt() ?? 30000);
     _samples = a['samples'] == true;
     _claheCrops = ((a['clahe_crops'] as num?)?.toInt() ?? 0).clamp(0, 8);
+    _embed = a['embed'] != false;
     _camera = a['camera'] == 'back' ? 'back' : 'front';
     _run++;
     _embedding = false;
@@ -221,7 +224,7 @@ class CaptureEngine {
     _guide('ok');
     _lastQuad = quad;
     // The stub is cheap enough per frame; a real model only runs on the frames kept.
-    _good.add((sharp, _embedder == null ? ref.palmStubEmbedding(crop, _palmMatrix!) : null, crop));
+    _good.add((sharp, _embed && _embedder == null ? ref.palmStubEmbedding(crop, _palmMatrix!) : null, crop));
     if (_samples || _claheCrops > 0) _goodCrops.add((sharp, crop));
     _geometry.add(ref.handGeometry(pts));
     if (_mode == 'pay' && _camera == 'front' && _neutralCrops.length < 2) {
@@ -234,6 +237,10 @@ class CaptureEngine {
     final ranked = ([..._good]..sort((a, b) => b.$1.compareTo(a.$1))).take(8).toList();
     _good.clear();
     final embed = _embedder;
+    if (!_embed) {
+      _handDone(target, const []);
+      return;
+    }
     if (embed == null) {
       _handDone(target, [for (final r in ranked) r.$2!]);
       return;
@@ -263,7 +270,7 @@ class CaptureEngine {
   void _handDone(String target, List<Float32List> best) {
     // Labelled by the order the customer was asked for (left, then right).
     final hand = target;
-    final done = <String, Object>{'hand': hand, 'embedding': F16.encodeBase64(ref.averageEmbeddings(best))};
+    final done = <String, Object>{'hand': hand, 'embedding': best.isEmpty ? '' : F16.encodeBase64(ref.averageEmbeddings(best))};
     if (_claheCrops > 0) {
       final top = ([..._goodCrops]..sort((a, b) => b.$1.compareTo(a.$1))).take(_claheCrops);
       done['crops'] = [for (final c in top) base64.encode(ref.clahe(c.$2))];

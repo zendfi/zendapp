@@ -222,10 +222,29 @@ class ZiroVision {
   /// [ErrorCode.timeout] event and is stopped.
   Stream<ZiroVisionEvent> get events => _hub.stream;
 
-  /// Loads and warms models. Throws [PlatformException] with code
-  /// `model_failed` when a required model is missing or invalid.
-  Future<PrepareResult> prepare() async {
-    final r = kIsWeb ? await _web.prepare() : await _method.invokeMapMethod<String, Object?>('prepare');
+  /// Loads and warms models, once per app run: later calls share the first one (call it early,
+  /// e.g. when a screen that will capture opens, and the capture starts without a wait).
+  /// [palmModel] false loads only the hand finder: enough for a capture with `embed: false`
+  /// (payments, where the palm's crops are read elsewhere). Throws [PlatformException] with
+  /// code `model_failed` when a required model is missing or invalid.
+  Future<PrepareResult> prepare({bool palmModel = true}) {
+    if (palmModel) return _prepFull ??= _forget(_prepareNow(true), () => _prepFull = null);
+    return _prepFull ?? (_prepLight ??= _forget(_prepareNow(false), () => _prepLight = null));
+  }
+
+  static Future<PrepareResult>? _prepFull;
+  static Future<PrepareResult>? _prepLight;
+
+  /// A failed load is forgotten, so the next call tries again.
+  static Future<PrepareResult> _forget(Future<PrepareResult> f, void Function() clear) => f.catchError((Object e) {
+        clear();
+        throw e;
+      });
+
+  Future<PrepareResult> _prepareNow(bool palmModel) async {
+    final r = kIsWeb
+        ? await _web.prepare(palmModel: palmModel)
+        : await _method.invokeMapMethod<String, Object?>('prepare', {'palm_model': palmModel});
     return PrepareResult(
       modelVersion: r?['model_version'] as String? ?? 'palm-0',
       faceModelVersion: r?['face_model_version'] as String?,
@@ -245,6 +264,7 @@ class ZiroVision {
     bool samples = false,
     bool allHands = false,
     int claheCrops = 0,
+    bool embed = true,
   }) async {
     for (final c in colours) {
       if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(c)) {
@@ -266,6 +286,10 @@ class ZiroVision {
       // The sharpest crops of each hand, CLAHE'd, for the enclave's own palm model (sealed in
       // the enrolment or own-phone check; never stored on the phone).
       if (claheCrops > 0) 'clahe_crops': claheCrops.clamp(1, 8),
+      // No on-phone palm details: frames aren't run through the palm model, so the capture is
+      // faster and needs only `prepare(palmModel: false)`. [PalmTemplate.embedding] is then
+      // empty; send [PalmTemplate.crops].
+      if (!embed) 'embed': false,
     };
     // Subscribe before native code can emit, so no early event is lost.
     _hub.stream;
