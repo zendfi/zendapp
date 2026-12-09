@@ -509,9 +509,9 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
             break;
         }
       });
-      // The 4 sharpest crops of each hand also go, sealed, to the enclave's own palm model, so
-      // this phone can pay with one palm later. Read once there and never kept.
-      await widget.svc.vision.startCapture(mode: CaptureMode.enroll, face: widget.face, claheCrops: 4, timeout: const Duration(seconds: 60));
+      // The 6 sharpest crops of each hand go, sealed, to the enclave, which reads them into this
+      // person's palm details ([kZiroEnrolCrops]) and keeps no pictures.
+      await widget.svc.vision.startCapture(mode: CaptureMode.enroll, face: widget.face, claheCrops: kZiroEnrolCrops, timeout: const Duration(seconds: 60));
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
     }

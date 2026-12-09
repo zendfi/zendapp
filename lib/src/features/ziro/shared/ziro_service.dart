@@ -68,6 +68,9 @@ Map<String, Object> ziroEnrolDiag(CapturedEvent cap, {bool? torch}) => {
 /// and the own-phone bar were both measured with this many).
 const kZiroCheckCrops = 2;
 
+/// Crops of each hand at set-up and rescan (the enclave's `enrol_crops_per_hand`).
+const kZiroEnrolCrops = 6;
+
 /// A merchant phone's registration. Phones: secure storage. Web: IndexedDB next to the
 /// browser's device key (the web's secure storage is wiped when the tab closes).
 class ZiroDeviceRecord {
