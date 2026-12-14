@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/material.dart';
@@ -26,19 +27,45 @@ class _LivenessPageState extends State<LivenessPage> {
   bool _loading = true;
   String? _error;
 
+  /// False when the browser won't let the check page use the camera. That happens when this page
+  /// was loaded before the server allowed it (a tab or home-screen app left open since then, or
+  /// the offline copy): the browser keeps the rules the page was loaded with, and the check page
+  /// fails with "Permission denied" without ever asking. Asked of the iframe itself, after it
+  /// loads, so it reflects the header this page actually got plus `allow`. Null when the browser
+  /// can't say (Safari, Firefox), in which case we just try.
+  bool? _frameMayUseCamera() {
+    try {
+      final policy = (_frame as JSObject).getProperty<JSObject?>('featurePolicy'.toJS);
+      if (policy == null) return null;
+      return policy.callMethod<JSBoolean>('allowsFeature'.toJS, 'camera'.toJS).toDart;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _needsRefresh = false;
+
   @override
   void initState() {
     super.initState();
+    // Set `allow` before `src` so the first load already has the camera.
     _frame = web.HTMLIFrameElement()
+      ..allow = 'camera'
       ..src = widget.url
       ..style.border = 'none'
       ..style.width = '100%'
-      ..style.height = '100%'
-      ..allow = 'camera';
+      ..style.height = '100%';
     _frame.addEventListener(
       'load',
       ((web.Event _) {
-        if (mounted) setState(() => _loading = false);
+        if (!mounted) return;
+        // Once blocked, stay blocked (unloading the check page fires another load).
+        final blocked = _needsRefresh || _frameMayUseCamera() == false;
+        setState(() {
+          _loading = false;
+          _needsRefresh = blocked;
+        });
+        if (blocked && _frame.src != 'about:blank') _frame.src = 'about:blank';
       }).toJS,
     );
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) => _frame);
@@ -80,7 +107,34 @@ class _LivenessPageState extends State<LivenessPage> {
         elevation: 0,
         iconTheme: IconThemeData(color: zt.textPrimary),
       ),
-      body: _error != null
+      body: _needsRefresh
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Refresh Zend to use your camera',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: zt.textPrimary, fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'This page was opened before an update. Refresh it, then try again.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: zt.textSecondary, fontSize: 15),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: () => web.window.location.reload(),
+                      child: const Text('Refresh'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _error != null
           ? Center(child: Text(_error!, style: TextStyle(color: zt.destructive)))
           : Stack(
               children: [
