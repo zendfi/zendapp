@@ -11,8 +11,9 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, Tar
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
-import '../../../core/zend_state.dart';
+import '../../../services/api_client.dart';
 import '../../../services/sui_transaction_verifier.dart';
+import '../../../services/sui_zklogin_service.dart';
 import 'ziro_api.dart';
 import 'ziro_bytes.dart';
 import 'ziro_chain.dart';
@@ -21,7 +22,7 @@ import 'ziro_hpke.dart';
 import 'ziro_messages.dart';
 import 'ziro_models.dart';
 
-/// A browser till (app.usezend.app). It can't prove its camera is genuine the
+/// A browser till (app.usezend.app or ziro.usezend.app). It can't prove its camera is genuine the
 /// way the phone app can (Play Integrity, App Attest, hardware key), so the
 /// enclave asks for the customer's Ziro PIN on every payment it takes.
 const bool kZiroWebTill = kIsWeb;
@@ -100,11 +101,17 @@ class ZiroDeviceRecord {
 }
 
 class ZiroService {
-  ZiroService(this.model)
-    : api = ZiroApi(model.walletService.apiClient),
+  /// Built from what it uses, not from the whole Zend app, so the Ziro merchant app
+  /// (`main_ziro.dart`) can run it without the Zend app's state. The Zend app builds one with
+  /// `ziroServiceFor(model)` (`ziro_service_for_model.dart`).
+  ZiroService({required ApiClient apiClient, required SuiZkLoginService zkLogin})
+    : _apiClient = apiClient,
+      _zkLogin = zkLogin,
+      api = ZiroApi(apiClient),
       vision = ZiroVision();
 
-  final ZendAppModel model;
+  final ApiClient _apiClient;
+  final SuiZkLoginService _zkLogin;
   final ZiroApi api;
   final ZiroVision vision;
   final _storage = const FlutterSecureStorage();
@@ -430,7 +437,7 @@ class ZiroService {
   // ===================== customer =====================
 
   Future<String> myAddress() async =>
-      normaliseSuiAddress((await model.walletService.apiClient.zlinkGet('/me'))['address'] as String);
+      normaliseSuiAddress((await _apiClient.zlinkGet('/me'))['address'] as String);
 
   Future<ZiroTxExpectation> expectation() async {
     final t = await trust();
@@ -496,7 +503,7 @@ class ZiroService {
     } on Exception {
       throw const ZiroSafetyStop('transaction decode');
     }
-    final sig = await model.zkLoginService.signPreparedTransaction(transactionDataBcsBase64: tx.transactionDataBcs);
+    final sig = await _zkLogin.signPreparedTransaction(transactionDataBcsBase64: tx.transactionDataBcs);
     final (_, status) = await api.submitTx(tx: tx, purpose: purpose, userSignature: sig);
     return status;
   }
@@ -518,7 +525,7 @@ class ZiroService {
     } on Exception {
       throw const ZiroSafetyStop('refund shape');
     }
-    final sig = await model.zkLoginService.signPreparedTransaction(transactionDataBcsBase64: tx);
+    final sig = await _zkLogin.signPreparedTransaction(transactionDataBcsBase64: tx);
     await api.refundSubmit(paymentId, transactionDataBcs: tx, userSignature: sig);
   }
 }

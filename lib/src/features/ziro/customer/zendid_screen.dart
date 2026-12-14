@@ -29,6 +29,7 @@ import '../shared/ziro_pin_rules.dart';
 import '../shared/ziro_camera.dart';
 import '../shared/ziro_scanner.dart';
 import '../shared/ziro_service.dart';
+import '../shared/ziro_service_for_model.dart';
 import 'palm_study_screen.dart';
 
 /// Bump when counsel changes the consent text.
@@ -58,7 +59,7 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_svc == null) {
-      _svc = ZiroService(ZendScope.of(context));
+      _svc = ziroServiceFor(ZendScope.of(context));
       _load();
     }
   }

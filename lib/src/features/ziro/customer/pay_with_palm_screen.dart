@@ -20,6 +20,7 @@ import '../shared/ziro_models.dart';
 import '../shared/ziro_pin_pad.dart';
 import '../shared/ziro_scanner.dart';
 import '../shared/ziro_service.dart';
+import '../shared/ziro_service_for_model.dart';
 import 'zendid_screen.dart';
 
 enum _S { loading, ready, palm, checking, pin, paying, paid, failed }
@@ -65,7 +66,7 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_svc == null) {
-      _svc = ZiroService(ZendScope.of(context));
+      _svc = ziroServiceFor(ZendScope.of(context));
       _load();
     }
   }

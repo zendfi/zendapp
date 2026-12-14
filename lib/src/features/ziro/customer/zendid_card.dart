@@ -10,7 +10,7 @@ import '../../../core/zend_state.dart';
 import '../../../design/zend_settings.dart';
 import '../../../design/zend_tokens.dart';
 import '../../../navigation/zend_routes.dart';
-import '../shared/ziro_service.dart';
+import '../shared/ziro_service_for_model.dart';
 import 'zendid_screen.dart';
 
 /// Where someone's ZendID stands, read from palm pay status and the real-person check.
@@ -35,7 +35,7 @@ class _ZendIdSettingsCardState extends State<ZendIdSettingsCard> {
   Future<void> _load() async {
     final model = ZendScope.read(context);
     try {
-      final svc = ZiroService(model);
+      final svc = ziroServiceFor(model);
       final c = await svc.config(refresh: true);
       var human = false;
       if (ZendFeatures.humanBadge) {

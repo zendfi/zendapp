@@ -21,6 +21,7 @@ import '../shared/ziro_camera.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_hpke.dart';
 import '../shared/ziro_service.dart';
+import '../shared/ziro_service_for_model.dart';
 import '../shared/ziro_study_bundle.dart';
 
 /// DRAFT for counsel and ethics review. Must match `ZIRO_STUDY_CONSENT_VERSION`
@@ -63,7 +64,7 @@ class _PalmStudyScreenState extends State<PalmStudyScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_svc == null) {
-      _svc = ZiroService(ZendScope.of(context));
+      _svc = ziroServiceFor(ZendScope.of(context));
       _load();
     }
   }

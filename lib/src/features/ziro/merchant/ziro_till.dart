@@ -27,6 +27,7 @@ import '../shared/ziro_scanner.dart';
 import '../shared/ziro_service.dart';
 import '../shared/ziro_study_bundle.dart';
 import 'ziro_activity.dart';
+import 'ziro_sign_out_menu.dart';
 
 enum _Step { amount, starting, palm, checking, pin, settling, paid, notFound, failed }
 
@@ -34,11 +35,14 @@ enum _Step { amount, starting, palm, checking, pin, settling, paid, notFound, fa
 enum _Tab { palm, phone }
 
 class ZiroTill extends StatefulWidget {
-  const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config});
+  const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config, this.onSignOut});
   final ZiroService svc;
   final ZiroMerchant merchant;
   final ZiroDeviceRecord device;
   final ZiroConfig config;
+
+  /// Set in the Ziro merchant app: adds "Sign out" to the menu.
+  final VoidCallback? onSignOut;
 
   @override
   State<ZiroTill> createState() => _ZiroTillState();
@@ -466,6 +470,7 @@ class _ZiroTillState extends State<ZiroTill> {
                     MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc, merchant: widget.merchant)),
                   ),
                 ),
+                if (widget.onSignOut != null) ZiroSignOutMenu(onSignOut: widget.onSignOut!),
               ],
             ),
       body: SafeArea(child: customerFacing ? _customer(context) : _amountView(context)),

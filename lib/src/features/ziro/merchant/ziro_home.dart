@@ -1,28 +1,37 @@
-/// Ziro for merchants, opened as the built-in `ziro` ZApp (design §13). Loads the
-/// merchant and this phone's registration, then shows onboarding, phone setup
-/// or the till.
+/// Ziro for merchants. Loads the merchant and this phone's registration, then shows onboarding,
+/// phone setup or the till.
+///
+/// Two homes use it: the Zend app's built-in `ziro` ZApp (design §13, through `ZendZiroHome`) and
+/// the Ziro merchant app (`main_ziro.dart`). It takes its [ZiroService] rather than reading the
+/// Zend app's state, so the second needs none of it.
 library;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/zend_state.dart';
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
 import '../shared/ziro_service.dart';
 import 'ziro_activity.dart';
+import 'ziro_sign_out_menu.dart';
 import 'ziro_till.dart';
 
 class ZiroHome extends StatefulWidget {
-  const ZiroHome({super.key});
+  const ZiroHome({super.key, required this.service, this.onSignOut});
+
+  final ZiroService service;
+
+  /// Set in the Ziro merchant app, where nothing else offers it: adds "Sign out" to the menu.
+  final VoidCallback? onSignOut;
 
   @override
   State<ZiroHome> createState() => _ZiroHomeState();
 }
 
 class _ZiroHomeState extends State<ZiroHome> {
-  ZiroService? _svc;
+  late final ZiroService _svc = widget.service;
+  bool _started = false;
   ZiroConfig? _config;
   ZiroMerchant? _merchant;
   ZiroDeviceRecord? _device;
@@ -34,14 +43,14 @@ class _ZiroHomeState extends State<ZiroHome> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_svc == null) {
-      _svc = ZiroService(ZendScope.of(context));
+    if (!_started) {
+      _started = true;
       _load();
     }
   }
 
   Future<void> _load() async {
-    final svc = _svc!;
+    final svc = _svc;
     setState(() {
       _loading = true;
       _error = null;
@@ -94,11 +103,11 @@ class _ZiroHomeState extends State<ZiroHome> {
     } else if (_config?.enabled != true) {
       body = const ZendErrorState(title: "Ziro isn't available yet", subtitle: 'Check back soon.');
     } else if (_merchant == null || !_merchant!.active) {
-      body = _Onboarding(svc: _svc!, config: _config!, merchant: _merchant, onDone: _load);
+      body = _Onboarding(svc: _svc, config: _config!, merchant: _merchant, onDone: _load);
     } else if (_device == null) {
-      body = _PhoneSetup(svc: _svc!, merchantId: _merchant!.id, replaces: _replaces, onDone: _load);
+      body = _PhoneSetup(svc: _svc, merchantId: _merchant!.id, replaces: _replaces, onDone: _load);
     } else {
-      return ZiroTill(svc: _svc!, merchant: _merchant!, device: _device!, config: _config!);
+      return ZiroTill(svc: _svc, merchant: _merchant!, device: _device!, config: _config!, onSignOut: widget.onSignOut);
     }
     return Scaffold(
       backgroundColor: zt.bgPrimary,
@@ -113,6 +122,7 @@ class _ZiroHomeState extends State<ZiroHome> {
               icon: const Icon(Icons.receipt_long),
               onPressed: _openActivity,
             ),
+          if (widget.onSignOut != null) ZiroSignOutMenu(onSignOut: widget.onSignOut!),
         ],
       ),
       body: SafeArea(child: body),
@@ -120,7 +130,7 @@ class _ZiroHomeState extends State<ZiroHome> {
   }
 
   void _openActivity() => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc!, merchant: _merchant!)),
+        MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc, merchant: _merchant!)),
       );
 }
 
