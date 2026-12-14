@@ -89,8 +89,33 @@ async function sha256Hex(buf) {
   return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Loads the palm model. Resolves to its model_version, or null when there is none. */
-export function prepareEmbedder() {
+/**
+ * The response body, reporting the share downloaded (0..1) to `onProgress` as it arrives. Only
+ * when the size is known and the body isn't compressed (then Content-Length isn't the size we
+ * read); otherwise no reports, and the app's bar estimates instead.
+ */
+async function readWithProgress(res, onProgress) {
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total || res.headers.get('content-encoding') || typeof onProgress !== 'function') return res.arrayBuffer();
+  const reader = res.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    try { onProgress(Math.min(1, got / total)); } catch (_) {}
+  }
+  return new Blob(chunks).arrayBuffer();
+}
+
+/**
+ * Loads the palm model. Resolves to its model_version, or null when there is none.
+ * `onProgress(share)` follows the download; `onCompile()` runs when it starts getting the model
+ * ready to use. Both optional; a caller joining a load already under way gets neither.
+ */
+export function prepareEmbedder(onProgress, onCompile) {
   if (ortSession) return Promise.resolve(ortSession.version);
   ortLoading ??= (async () => {
     const meta = await fetch(BASE + 'models/palm_embedding.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -98,7 +123,8 @@ export function prepareEmbedder() {
     // Keyed by its hash, so the year-long cache still picks up a new model.
     const res = await fetch(BASE + 'models/palm_embedding.onnx?v=' + encodeURIComponent(meta.onnx_sha256));
     if (!res.ok) return null;
-    const bytes = await res.arrayBuffer();
+    const bytes = await readWithProgress(res, onProgress);
+    try { if (typeof onCompile === 'function') onCompile(); } catch (_) {}
     if ((await sha256Hex(bytes)) !== meta.onnx_sha256) throw new Error('model_failed');
     ort ??= await import('./vendor/ort-1.22.0/ort.wasm.min.mjs');
     ort.env.wasm.wasmPaths = BASE + 'vendor/ort-1.22.0/';

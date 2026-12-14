@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Widget;
 
@@ -250,10 +251,37 @@ class ZiroVision {
         throw e;
       });
 
+  /// How far the current model load has got, 0..1, for a "Getting ready" bar. 1 once loaded.
+  /// On the web the palm model's download is measured and the other steps estimated; phones
+  /// report no steps, so there it's an estimate from the time taken. Shared by every screen.
+  static final ValueNotifier<double> loadProgress = ValueNotifier<double>(0);
+  static int _loadToken = 0;
+
   Future<PrepareResult> _prepareNow(bool palmModel) async {
-    final r = kIsWeb
-        ? await _web.prepare(palmModel: palmModel)
-        : await _method.invokeMapMethod<String, Object?>('prepare', {'palm_model': palmModel});
+    // Only the newest load moves the bar (a full load can start while a light one runs).
+    final token = ++_loadToken;
+    void report(double v) {
+      if (token == _loadToken && v > loadProgress.value) loadProgress.value = v.clamp(0.0, 1.0);
+    }
+
+    loadProgress.value = 0;
+    Timer? clock;
+    if (!kIsWeb) {
+      final started = DateTime.now();
+      clock = Timer.periodic(const Duration(milliseconds: 150), (_) {
+        final ms = DateTime.now().difference(started).inMilliseconds;
+        report(math.min(0.95, 1 - math.exp(-ms / 1500)));
+      });
+    }
+    final Map<String, Object?>? r;
+    try {
+      r = kIsWeb
+          ? await _web.prepare(palmModel: palmModel, onProgress: report)
+          : await _method.invokeMapMethod<String, Object?>('prepare', {'palm_model': palmModel});
+    } finally {
+      clock?.cancel();
+    }
+    report(1);
     final t = r?['timings_ms'];
     return PrepareResult(
       modelVersion: r?['model_version'] as String? ?? 'palm-0',

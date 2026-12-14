@@ -10,7 +10,7 @@ class ZiroWebBackend {
   Never _no() => throw UnsupportedError('ziro_vision web backend on a non-web platform');
 
   Stream<Map<String, Object?>> get events => _no();
-  Future<Map<String, Object?>> prepare({bool palmModel = true}) => _no();
+  Future<Map<String, Object?>> prepare({bool palmModel = true, void Function(double)? onProgress}) => _no();
   Future<bool> setTorch(bool on) => _no();
   Future<Map<String, Object?>> openPreview(String facing) => _no();
   Future<void> closePreview() => _no();

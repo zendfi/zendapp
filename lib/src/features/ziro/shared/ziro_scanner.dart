@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:ziro_vision/ziro_vision.dart' show ZiroVision;
 
 import '../../../design/zend_tokens.dart';
 
@@ -202,7 +203,7 @@ class _ZiroScannerState extends State<ZiroScanner> with TickerProviderStateMixin
                 child: AnimatedOpacity(
                   opacity: phase == ZiroScanPhase.warming ? 1 : 0,
                   duration: ZendMotion.standard,
-                  child: const Center(child: _Pill('Getting ready…')),
+                  child: const Center(child: _ReadyBar()),
                 ),
               ),
             ),
@@ -231,20 +232,46 @@ class _ZiroScannerState extends State<ZiroScanner> with TickerProviderStateMixin
 
 double _wave(double t) => 0.5 - 0.5 * math.cos(t * 2 * math.pi);
 
-class _Pill extends StatelessWidget {
-  const _Pill(this.text);
-  final String text;
+/// "Getting ready" with a bar that fills as the palm reader loads ([ZiroVision.loadProgress]),
+/// so a first load that takes a while still visibly moves. The bar eases between updates.
+class _ReadyBar extends StatelessWidget {
+  const _ReadyBar();
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: Colors.white)),
-          const SizedBox(width: 8),
-          Text(text, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+  Widget build(BuildContext context) {
+    final reduced = ZendMotion.reduced(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: ZiroVision.loadProgress,
+      builder: (context, value, _) => Container(
+        width: 200,
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Semantics(
+            liveRegion: true,
+            label: 'Getting ready, ${(value * 100).round()} percent',
+            child: const ExcludeSemantics(
+              child: Text('Getting ready', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: value),
+            duration: reduced ? Duration.zero : const Duration(milliseconds: 300),
+            builder: (context, v, _) => ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: v,
+                minHeight: 4,
+                color: Colors.white,
+                backgroundColor: Colors.white.withValues(alpha: 0.2),
+              ),
+            ),
+          ),
         ]),
-      );
+      ),
+    );
+  }
 }
 
 class _ScannerPainter extends CustomPainter {
