@@ -5,7 +5,20 @@ plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
+}
+
+// The Ziro merchant app (lib/main_ziro.dart) is this same project built as a second app, so a
+// merchant can install it next to Zend (or without it):
+//
+//   ZIRO_APP=true flutter build apk --release -t lib/main_ziro.dart
+//
+// Left unset, nothing here changes: the Zend app keeps its id, manifest and Firebase set-up. When
+// set, the build gets its own application id and manifest (src/ziro/AndroidManifest.xml: its own
+// name, no Zend links, sign-in coming back through ziro.usezend.app) and leaves Firebase out
+// (push is Zend's; google-services.json has no entry for the Ziro id).
+val isZiro = System.getenv("ZIRO_APP") == "true"
+if (!isZiro) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 // Load signing config from key.properties (local dev) or CI env vars
@@ -43,13 +56,21 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.zendfi.zendapp"
+        applicationId = if (isZiro) "com.zendfi.ziro" else "com.zendfi.zendapp"
         minSdk        = flutter.minSdkVersion
         targetSdk     = flutter.targetSdkVersion
         versionCode   = flutter.versionCode
         versionName   = flutter.versionName
     }
 
+    sourceSets {
+        if (isZiro) {
+            getByName("main") {
+                manifest.srcFile("src/ziro/AndroidManifest.xml")
+                res.srcDir("src/ziro/res")
+            }
+        }
+    }
     buildTypes {
         release {
             signingConfig   = signingConfigs.getByName("release")

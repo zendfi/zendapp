@@ -87,10 +87,10 @@ class ZiroLiveSession extends ZiroSession {
       saltCustody: custody,
       oauthProvider: GoogleZkLoginOAuthProvider(
         clientId: kZkLoginGoogleClientId,
-        redirectUri: kIsWeb ? kZkLoginWebRedirectUri : kZkLoginRedirectUri,
+        redirectUri: kIsWeb ? kZkLoginWebRedirectUri : kZiroRedirectUri,
         callbackUrlScheme: 'https',
-        httpsHost: kZkLoginRedirectHost,
-        httpsPath: kZkLoginRedirectPath,
+        httpsHost: kZiroRedirectHost,
+        httpsPath: kZiroRedirectPath,
         flow: SuiOAuthFlow.implicitIdToken,
       ),
     );

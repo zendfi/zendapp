@@ -38,3 +38,12 @@ const kZkLoginRedirectPath = '/auth/callback';
 /// Each origin used must be registered as an Authorized redirect URI *and*
 /// an Authorized JavaScript origin on the same Google Web client.
 String get kZkLoginWebRedirectUri => '${Uri.base.origin}/auth.html';
+
+/// Where sign-in comes back to in the Ziro merchant app on a phone. Its own address, not
+/// [kZkLoginRedirectUri]: that one belongs to the Zend app, and two apps claiming it would send a
+/// Ziro sign-in to Zend. Must be registered verbatim as an Authorized redirect URI on the same Google
+/// Web client, and match `android/app/src/ziro/AndroidManifest.xml`. (On the web it is the page's
+/// own `auth.html`, as for Zend.)
+const kZiroRedirectUri = 'https://ziro.usezend.app/auth/callback';
+const kZiroRedirectHost = 'ziro.usezend.app';
+const kZiroRedirectPath = '/auth/callback';

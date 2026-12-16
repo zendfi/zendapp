@@ -1,0 +1,79 @@
+name: Build Ziro APK
+# The Ziro merchant app as an Android app of its own (com.zendfi.ziro), built from lib/main_ziro.dart.
+# By hand only: Actions → Build Ziro APK → Run workflow. The APK is kept as an artifact for 30 days. It
+# is never released or sent to Play. Signed with the same key as the Zend app, which is what makes
+# https://ziro.usezend.app/.well-known/assetlinks.json (tool/ziro_web_overlay.sh) trust it for sign-in.
+#
+# ZIRO_APP=true is what turns on the second app in android/app/build.gradle.kts: its own id, its own
+# manifest (android/app/src/ziro), no Firebase. Without it the same project builds the Zend app.
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    name: Flutter Android (Ziro)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.3"
+          channel: stable
+          cache: true
+      # Same up-front NDK install as build.yml (Gradle's own download sometimes lands a truncated zip).
+      - name: Install Android NDK
+        run: |
+          NDK=28.2.13676358
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for i in 1 2 3; do
+            rm -rf "$ANDROID_HOME/ndk/$NDK" "$ANDROID_HOME/.temp"
+            yes | "$SDKM" --install "ndk;$NDK" > /tmp/ndk.log 2>&1 && test -f "$ANDROID_HOME/ndk/$NDK/source.properties" && break
+            echo "NDK install attempt $i failed"; tail -5 /tmp/ndk.log; sleep 10
+          done
+          test -f "$ANDROID_HOME/ndk/$NDK/source.properties"
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze (Ziro)
+        run: flutter analyze --no-fatal-infos lib/main_ziro.dart lib/src/features/ziro
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 --decode > android/app/zend.jks
+      - name: Write key.properties
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          cat > android/key.properties << EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=zend.jks
+          EOF
+      - name: Fetch Ziro hand model
+        run: tool/fetch_ziro_assets.sh native
+      - name: Build release APK
+        env:
+          ZIRO_APP: "true"
+        run: flutter build apk --release -t lib/main_ziro.dart --dart-define=ZEND_BUILD=${{ github.sha }}
+      - name: Check it is the Ziro app
+        run: |
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2
+          out=$("$AAPT2" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          echo "$out" | grep -E "^package:|^application-label:"
+          echo "$out" | grep -q "package: name='com.zendfi.ziro'" || { echo "::error::this is not the Ziro app"; exit 1; }
+      - name: Rename APK
+        run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/ziro-${{ github.run_number }}.apk
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ziro-build${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/ziro-${{ github.run_number }}.apk
+          retention-days: 30

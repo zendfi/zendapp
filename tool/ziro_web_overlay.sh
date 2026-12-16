@@ -53,6 +53,27 @@ PY
 # The money-link preview function belongs to app.usezend.app.
 rm -rf "$dir/api"
 
+# The Ziro Android app (com.zendfi.ziro) gets its sign-in back through https://ziro.usezend.app/auth/callback,
+# an App Link Android only trusts if this site says the app may have it. Same signing keys as the
+# Zend app, so the same fingerprints; only the package differs.
+python3 - "$dir" <<'PY'
+import json, pathlib, sys
+f = pathlib.Path(sys.argv[1]) / ".well-known" / "assetlinks.json"
+if not f.exists():
+    sys.exit("no .well-known/assetlinks.json in the build to base the Ziro one on")
+links = json.loads(f.read_text())
+if any(e.get("target", {}).get("package_name") == "com.zendfi.ziro" for e in links):
+    sys.exit(0)  # already converted
+ziro = []
+for entry in links:
+    t = entry.get("target", {})
+    if t.get("namespace") == "android_app" and t.get("package_name") == "com.zendfi.zendapp":
+        ziro.append({**entry, "target": {**t, "package_name": "com.zendfi.ziro"}})
+if not ziro:
+    sys.exit("assetlinks.json has no entry for com.zendfi.zendapp to copy")
+f.write_text(json.dumps(ziro, indent=2) + "\n")
+PY
+
 # Nothing of Zend's left in what people see.
 if grep -q "<title>Zend</title>" "$dir/index.html"; then
   echo "index.html still says Zend" >&2
