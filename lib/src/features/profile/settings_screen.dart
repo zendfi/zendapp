@@ -20,6 +20,7 @@ import 'bridge_kyc_screen.dart';
 import 'connected_apps_screen.dart';
 import 'connected_banks_screen.dart';
 import 'currency_picker_sheet.dart';
+import 'discover_web_screen.dart';
 import 'delete_account_screen.dart';
 import 'devices_screen.dart';
 import 'email_settings_screen.dart';
@@ -130,6 +131,12 @@ class SettingsScreen extends StatelessWidget {
                           label: 'Connected apps',
                           subtitle: 'Apps you paid with Zend',
                           onTap: () => pushZendSlide(context, const ConnectedAppsScreen()),
+                        ),
+                        ZendSettingsTile(
+                          icon: PhosphorIconsRegular.globe,
+                          label: 'Discover on the web',
+                          subtitle: 'Browsers you signed in on',
+                          onTap: () => pushZendSlide(context, const DiscoverWebScreen()),
                         ),
                         if (developerToolsAvailable(context))
                           ZendSettingsTile(

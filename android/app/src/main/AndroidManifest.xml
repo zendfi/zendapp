@@ -86,6 +86,8 @@
                 <data android:scheme="https" android:host="app.usezend.app" android:path="/cash" />
                 <data android:scheme="https" android:host="app.usezend.app" android:pathPrefix="/apps/" />
                 <data android:scheme="https" android:host="app.usezend.app" android:pathPrefix="/i/" />
+                <!-- Signing in to Zend Discover on the web: /connect/discover -->
+                <data android:scheme="https" android:host="app.usezend.app" android:pathPrefix="/connect/" />
                 <!-- Notification emails: "Open" goes to /n/{id} -->
                 <data android:scheme="https" android:host="app.usezend.app" android:pathPrefix="/n/" />
             </intent-filter>

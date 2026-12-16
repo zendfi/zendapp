@@ -7,6 +7,7 @@ import '../deeplink/deep_link_handler.dart' show DeepLinkPayload;
 import '../links/cash_widgets.dart' show showCashCodeEntrySheet;
 import '../links/my_links_screen.dart' show zlinkServiceOf;
 import '../links/zlink_sheets.dart';
+import '../zapps/zapp_welcome_line.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/zend_state.dart';
@@ -445,6 +446,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     children: [
                       // "Tolu sent you ₦8,000" when opened from a Zlink.
                       ZlinkWelcomeLine(key: ValueKey(_pendingVersion)),
+                      // "Sign in to open Owambe Rooms" when opened from an app link.
+                      const ZAppWelcomeLine(),
                       PrimaryButton(
                         label: 'Continue with Google',
                         // Also busy while the pre-warm is in flight, so the

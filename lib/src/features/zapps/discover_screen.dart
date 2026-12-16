@@ -1,21 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../core/zend_state.dart';
-import '../../design/zend_primitives.dart';
 import '../../design/zend_tokens.dart';
-import 'zapp_sheet.dart';
+import '../../models/discover_models.dart';
+import '../../navigation/zend_routes.dart';
+import '../../services/appkit_service.dart';
+import 'discover_category_screen.dart';
+import 'discover_widgets.dart';
 
-const _sections = [
-  ('games', 'Games'),
-  ('friends', 'With friends'),
-  ('events', 'Events'),
-  ('community', 'Community'),
-  ('tools', 'Tools'),
-];
-
-/// Discover tab: apps Zend has checked and listed. Apps your connections use
-/// come first. Opening one goes through the normal consent sheet.
+/// Discover tab: apps Zend has checked and listed, laid out like the web store at
+/// discover.usezend.app. Featured, then the apps your people use, what's new, what's popular,
+/// each category and any collections. Everything is built by the server; this only draws it.
+/// Tapping an app opens its page, where **Get** or **Open** starts the consent flow.
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
   @override
@@ -23,31 +22,51 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
-  List<Map<String, dynamic>>? _apps;
-  bool _failed = false;
-  final _search = TextEditingController();
-  String _q = '';
+  /// The last home we got, kept for the session so coming back to the tab doesn't flash a spinner.
+  /// It belongs to one person: on a shared phone, someone else's "your people" must never show.
+  static StoreHome? _lastHome;
+  static String? _lastHomeUser;
 
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
+  StoreHome? _home;
+  bool _failed = false;
+
+  final _search = TextEditingController();
+  Timer? _debounce;
+  String _q = '';
+  List<StoreCard>? _results;
+  bool _searchFailed = false;
+  int _searchSeq = 0;
+
+  AppKitService get _svc =>
+      AppKitService(ZendScope.of(context).walletService.apiClient);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_lastHomeUser == ZendScope.of(context).currentUserId && _home == null) {
+        setState(() => _home = _lastHome);
+      }
+      _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
+    final user = ZendScope.of(context).currentUserId;
     try {
-      final r = await ZendScope.of(
-        context,
-      ).walletService.apiClient.appkit('GET', '/apps/discover');
+      final h = await _svc.discoverHome();
+      _lastHome = h;
+      _lastHomeUser = user;
       if (!mounted) return;
       setState(() {
-        _apps = (r['apps'] as List? ?? []).cast<Map<String, dynamic>>();
+        _home = h;
         _failed = false;
       });
     } catch (_) {
@@ -55,26 +74,52 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  void _onSearch(String raw) {
+    final q = raw.trim();
+    setState(() {
+      _q = q;
+      if (q.length < 2) {
+        _results = null;
+        _searchFailed = false;
+      }
+    });
+    _debounce?.cancel();
+    if (q.length < 2) return;
+    _debounce = Timer(const Duration(milliseconds: 250), () async {
+      final seq = ++_searchSeq;
+      try {
+        final r = await _svc.storeSearch(q);
+        // A slower, older answer must not replace a newer one.
+        if (!mounted || seq != _searchSeq) return;
+        setState(() {
+          _results = r;
+          _searchFailed = false;
+        });
+      } catch (_) {
+        if (mounted && seq == _searchSeq) setState(() => _searchFailed = true);
+      }
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchSeq++;
+    _search.clear();
+    setState(() {
+      _q = '';
+      _results = null;
+      _searchFailed = false;
+    });
+  }
+
+  void _seeAll(String key, String title) => pushZendSlide<void>(
+    context,
+    DiscoverCategoryScreen(categoryKey: key, title: title),
+  );
+
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
-    TextStyle s(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
-        TextStyle(
-          fontFamily: 'Geist',
-          fontSize: size,
-          fontWeight: w,
-          color: c ?? zt.textPrimary,
-        );
-    final all = _apps;
-    final apps = all == null || _q.isEmpty
-        ? all
-        : all
-              .where((a) => (a['name'] as String).toLowerCase().contains(_q))
-              .toList();
-    final friendsPicks = (apps ?? [])
-        .where((a) => (a['friends_using'] as num? ?? 0) > 0)
-        .take(6)
-        .toList();
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -88,7 +133,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 height: 48,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Discover', style: s(26, w: FontWeight.w700)),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Discover',
+                      style: storeText(zt, 26, w: FontWeight.w700),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -97,24 +148,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               child: TextField(
                 controller: _search,
                 textInputAction: TextInputAction.search,
-                onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
-                style: s(14),
+                onChanged: _onSearch,
+                style: storeText(zt, 14),
                 decoration: InputDecoration(
                   hintText: 'Search apps',
-                  hintStyle: s(14, c: zt.textSecondary),
-                  prefixIcon: Icon(
-                    PhosphorIconsRegular.magnifyingGlass,
-                    color: zt.textSecondary,
-                    size: 18,
-                  ),
+                  hintStyle: storeText(zt, 14, c: zt.textSecondary),
+                  prefixIcon: Icon(storeSearchIcon, color: zt.textSecondary, size: 18),
                   suffixIcon: _q.isEmpty
                       ? null
-                      : GestureDetector(
-                          onTap: () => setState(() {
-                            _search.clear();
-                            _q = '';
-                          }),
-                          child: Icon(
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: _clearSearch,
+                          icon: Icon(
                             PhosphorIconsRegular.xCircle,
                             size: 18,
                             color: zt.textSecondary,
@@ -138,48 +183,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 onRefresh: _load,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  children: [
-                    if (_failed)
-                      _Empty(
-                        text: "Couldn't load apps. Pull to try again.",
-                        zt: zt,
-                      )
-                    else if (apps == null)
-                      const Padding(
-                        padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (apps.isEmpty)
-                      _Empty(
-                        text: _q.isEmpty
-                            ? 'New apps are on the way. Check back soon.'
-                            : 'No apps called "${_search.text.trim()}"',
-                        zt: zt,
-                      )
-                    else if (_q.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      for (final a in apps) _AppTile(app: a),
-                    ] else ...[
-                      if (friendsPicks.isNotEmpty) ...[
-                        _Header('Your people use these', zt),
-                        for (final a in friendsPicks) _AppTile(app: a),
-                      ],
-                      for (final (key, title) in _sections)
-                        if (apps.any(
-                          (a) =>
-                              a['category'] == key && !friendsPicks.contains(a),
-                        )) ...[
-                          _Header(title, zt),
-                          for (final a in apps.where(
-                            (a) =>
-                                a['category'] == key &&
-                                !friendsPicks.contains(a),
-                          ))
-                            _AppTile(app: a),
-                        ],
-                    ],
-                  ],
+                  padding: const EdgeInsets.only(bottom: 96),
+                  children: _q.length >= 2 ? _searchBody() : _homeBody(zt),
                 ),
               ),
             ),
@@ -188,156 +193,106 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       ),
     );
   }
-}
 
-class _Header extends StatelessWidget {
-  const _Header(this.text, this.zt);
-  final String text;
-  final ZendTheme zt;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-    child: ZendKicker(text, padding: EdgeInsets.zero),
-  );
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.text, required this.zt});
-  final String text;
-  final ZendTheme zt;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(40),
-    child: Center(
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontFamily: 'Geist', color: zt.textSecondary),
+  List<Widget> _searchBody() {
+    final r = _results;
+    if (_searchFailed) {
+      return [const StoreMessage("Couldn't search just now. Try again.")];
+    }
+    if (r == null) {
+      return const [Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))];
+    }
+    if (r.isEmpty) {
+      return [
+        StoreMessage('No apps match "$_q".'),
+        ..._categoryChips(_home?.nav ?? const []),
+      ];
+    }
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(children: [for (final a in r) StoreRow(app: a)]),
       ),
-    ),
-  );
-}
-
-class _AppTile extends StatelessWidget {
-  const _AppTile({required this.app});
-  final Map<String, dynamic> app;
-
-  String _social() {
-    final f = (app['friends_using'] as num? ?? 0).toInt();
-    final p = (app['people_using'] as num? ?? 0).toInt();
-    if (f == 1) return '1 of your people uses this';
-    if (f > 1) return '$f of your people use this';
-    if (p > 0) return '$p people use this';
-    return 'New';
+    ];
   }
 
-  String? _how() => switch (app['results']) {
-    'checked' => 'Checked afterwards so nobody can cheat',
-    'app' => 'Results decided by ${app['name']}',
-    _ => null,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final zt = ZendTheme.of(context);
-    final icon = app['icon_url'] as String?;
-    final how = _how();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: zt.bgSecondary,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => openZApp(context, app['slug'] as String),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    color: zt.bgPrimary,
-                    child: icon != null
-                        ? Image.network(
-                            icon,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Icon(
-                              PhosphorIconsRegular.squaresFour,
-                              color: zt.textSecondary,
-                            ),
-                          )
-                        : Icon(
-                            PhosphorIconsRegular.squaresFour,
-                            color: zt.textSecondary,
-                          ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              app['name'] as String,
-                              style: TextStyle(
-                                fontFamily: 'Geist',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: zt.textPrimary,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            app['connected'] == true ? 'Open' : 'Get',
-                            style: TextStyle(
-                              fontFamily: 'Geist',
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: zt.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (app['description'] is String) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          app['description'] as String,
-                          style: TextStyle(
-                            fontFamily: 'Geist',
-                            fontSize: 13,
-                            color: zt.textSecondary,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          if (app['developer'] is String)
-                            'By ${app['developer']}',
-                          _social(),
-                          ?how,
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontFamily: 'Geist',
-                          fontSize: 11,
-                          color: zt.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+  List<Widget> _categoryChips(List<StoreNav> nav) {
+    if (nav.isEmpty) return const [];
+    return [
+      SizedBox(
+        height: 44,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: nav.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) => ActionChip(
+            label: Text(nav[i].title),
+            onPressed: () => _seeAll(nav[i].key, nav[i].title),
           ),
         ),
       ),
-    );
+    ];
+  }
+
+  List<Widget> _homeBody(ZendTheme zt) {
+    final h = _home;
+    if (h == null) {
+      return [
+        if (_failed)
+          StoreMessage(
+            "Couldn't load apps.",
+            action: 'Try again',
+            onAction: () {
+              setState(() => _failed = false);
+              _load();
+            },
+          )
+        else
+          const StoreSkeleton(),
+      ];
+    }
+    if (h.total == 0) {
+      return const [StoreMessage('New apps are on the way. Check back soon.')];
+    }
+    return [
+      if (h.featured.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        StoreHeroCarousel(heroes: h.featured),
+      ],
+      if (h.yourPeople.isNotEmpty) ...[
+        const StoreSectionHeader('Your people use these'),
+        StoreShelfRows(apps: h.yourPeople),
+      ],
+      if (h.all != null) ...[
+        const StoreSectionHeader('All apps'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(children: [for (final a in h.all!) StoreRow(app: a)]),
+        ),
+      ] else ...[
+        if (h.fresh.isNotEmpty) ...[
+          const StoreSectionHeader('New and noteworthy'),
+          StoreShelfRows(apps: h.fresh),
+        ],
+        if (h.popular.isNotEmpty) ...[
+          const StoreSectionHeader('Popular this week'),
+          StoreShelfRows(apps: h.popular, ranked: true),
+        ],
+        if (h.nav.isNotEmpty) ...[
+          const StoreSectionHeader('Categories'),
+          ..._categoryChips(h.nav),
+        ],
+        for (final s in h.categories) ...[
+          StoreSectionHeader(s.title, onSeeAll: () => _seeAll(s.key, s.title)),
+          StoreShelfRows(apps: s.apps),
+        ],
+        for (final c in h.collections) ...[
+          StoreSectionHeader(c.title, subtitle: c.subtitle),
+          StoreShelfRows(apps: c.apps),
+        ],
+      ],
+      const SizedBox(height: 24),
+    ];
   }
 }

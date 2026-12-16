@@ -1,3 +1,4 @@
+import '../models/discover_models.dart';
 import 'api_client.dart';
 
 /// What the client needs to open a ZApp (from `/apps/by-slug/:slug`).
@@ -92,6 +93,78 @@ class AppKitService {
 
   Future<void> disconnect(String slug) =>
       _api.appkit('DELETE', '/apps/by-slug/$slug/grant');
+
+  /// The Discover tab: the same shelves as the web store, with this person's
+  /// "your people" and "connected" fields filled in (zend-discover D8).
+  Future<StoreHome> discoverHome() async =>
+      StoreHome.fromJson(await _api.appkit('GET', '/apps/store/home'));
+
+  /// One app's detail page.
+  Future<StoreDetail> storeApp(String slug) async => StoreDetail.fromJson(
+    await _api.appkit('GET', '/apps/store/apps/${Uri.encodeComponent(slug)}'),
+  );
+
+  /// A public listing page, for the welcome screen before sign-in (works signed out).
+  Future<StoreDetail> publicStoreApp(String slug) async => StoreDetail.fromJson(
+    await _api.appkit('GET', '/store/apps/${Uri.encodeComponent(slug)}'),
+  );
+
+  /// Apps in one category, 24 at a time. `sort` is popular, new or name.
+  Future<StorePage> storeApps({
+    String? category,
+    String sort = 'popular',
+    String? cursor,
+  }) async {
+    final q = {
+      'category': ?category,
+      'sort': sort,
+      'cursor': ?cursor,
+      'limit': '24',
+    };
+    return StorePage.fromJson(
+      await _api.appkit('GET', '/store/apps?${Uri(queryParameters: q).query}'),
+    );
+  }
+
+  /// Search by name, developer, category and description. Ranking is the server's.
+  Future<List<StoreCard>> storeSearch(String term, {int limit = 24}) async {
+    final r = await _api.appkit(
+      'GET',
+      '/store/search?${Uri(queryParameters: {'q': term, 'limit': '$limit'}).query}',
+    );
+    return [
+      for (final a in (r['apps'] as List? ?? const []))
+        if (a is Map) StoreCard.fromJson(Map<String, dynamic>.from(a)),
+    ];
+  }
+
+  /// Approves signing in to Zend Discover on the web. Returns where to send the
+  /// person: the store's own address, with a one-time code (design D6).
+  Future<String> authorizeDiscover({
+    required String state,
+    required String challenge,
+    required String returnTo,
+  }) async {
+    final r = await _api.appkit('POST', '/apps/store/authorize', {
+      'state': state,
+      'code_challenge': challenge,
+      'redirect_uri': returnTo,
+    });
+    return r['redirect_to'] as String;
+  }
+
+  /// Browsers the person is signed in to Discover on.
+  Future<List<Map<String, dynamic>>> discoverSessions() async =>
+      ((await _api.appkit('GET', '/apps/store/sessions'))['sessions']
+                  as List? ??
+              [])
+          .cast<Map<String, dynamic>>();
+
+  Future<void> signOutDiscoverSession(String id) =>
+      _api.appkit('DELETE', '/apps/store/sessions/$id');
+
+  Future<void> signOutDiscoverEverywhere() =>
+      _api.appkit('DELETE', '/apps/store/sessions');
 
   Future<List<Map<String, dynamic>>> connectedApps() async =>
       ((await _api.appkit('GET', '/me/connected-apps'))['apps'] as List? ?? [])

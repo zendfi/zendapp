@@ -39,7 +39,7 @@ class ZendShell extends StatefulWidget {
 }
 
 class _ZendShellState extends State<ZendShell> {
-  // Tab order: 0=Feed, 1=People, 2=Chats, 3=You (ZEND BETA spec §2).
+  // Tab order: 0=Feed, 1=People, 2=Chats, 3=Discover, 4=You (ZEND BETA spec §2, plus Discover).
   // Feed is the primary landing screen — "what's happening between me and
   // my people?" (spec §5) — replacing the old default of the Send tab,
   // which no longer exists as a tab at all (Zend is now a floating action).
@@ -379,7 +379,7 @@ class _ZendShellState extends State<ZendShell> {
       _lastCommentBannerKey = null;
     }
 
-    // Tab order: 0=Feed, 1=People, 2=Chats, 3=You (ZEND BETA spec §2).
+    // Tab order: 0=Feed, 1=People, 2=Chats, 3=Discover, 4=You (ZEND BETA spec §2, plus Discover).
     // Send is not a tab — it's the floating Zend action (§4), shown
     // contextually below. Wallet is not a tab either — reached only by
     // tapping the balance inside Feed (§7).

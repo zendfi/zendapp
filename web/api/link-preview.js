@@ -2,7 +2,7 @@
 //
 // WhatsApp, iMessage, Telegram and the like don't run the app; they read the HTML <head>.
 // Every path serves the same Flutter index.html, titled just "Zend", so a money link showed
-// nothing about the money. vercel.json rewrites /z/:id, /a/:id and /cash here; this fetches
+// nothing about the money. vercel.json rewrites /z/:id, /a/:id, /cash and /apps/:slug here; this fetches
 // the link's public preview from the API and puts "Kemi sent you $20" (with Kemi's photo)
 // into the head. People get the same page, so the app loads exactly as before.
 //
@@ -99,6 +99,18 @@ async function previewFor(kind, id) {
       image: photo(v.payee_avatar),
     };
   }
+  if (kind === 'app') {
+    // The public listing: only apps on Discover answer, so a private, suspended or unknown app
+    // keeps the plain page and leaks nothing.
+    const v = await fetchJson(`/api/zend/v2/store/apps/${encodeURIComponent(id)}`);
+    if (!v || typeof v.name !== 'string') return null;
+    const tagline = typeof v.tagline === 'string' ? v.tagline.trim() : '';
+    return {
+      title: `${v.name} on Zend`,
+      description: tagline || `Open ${v.name} with your people on Zend.`,
+      image: photo(v.icon_url),
+    };
+  }
   return null;
 }
 
@@ -148,11 +160,13 @@ export default async function handler(request) {
   const validId =
     (kind === 'give' && /^0x[0-9a-fA-F]{1,64}$/.test(id)) ||
     (kind === 'ask' && /^zl_[a-z0-9]{4,32}$/.test(id)) ||
+    (kind === 'app' && /^[a-z0-9-]{2,31}$/.test(id)) ||
     kind === 'cash';
   const preview = indexRes.ok && validId ? await previewFor(kind, id) : null;
 
   if (preview) {
-    const path = kind === 'give' ? `/z/${id}` : kind === 'ask' ? `/a/${id}` : '/cash';
+    const path =
+      kind === 'give' ? `/z/${id}` : kind === 'ask' ? `/a/${id}` : kind === 'app' ? `/apps/${id}` : '/cash';
     const tags = headTags({
       ...preview,
       url: `https://app.usezend.app${path}`,

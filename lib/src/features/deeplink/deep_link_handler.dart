@@ -91,6 +91,12 @@ class DeepLinkHandler {
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
+  /// What the store's `state` and PKCE challenge look like: URL-safe, 16 to 128 characters.
+  static final _discoverShape = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
+
+  @visibleForTesting
+  static DeepLinkPayload? parseForTest(String url) => _parse(url);
+
   static DeepLinkPayload? _parse(String url) {
     try {
       final uri = Uri.parse(url);
@@ -107,6 +113,25 @@ class DeepLinkHandler {
       }
       if (zlinkHosts.contains(uri.host) && uri.pathSegments.length == 2) {
         final id = uri.pathSegments[1];
+        // app.usezend.app/connect/discover?state&challenge&return — sign in to the
+        // Discover store on the web. Parked like a money link if signed out.
+        if (uri.pathSegments[0] == 'connect' && id == 'discover') {
+          final state = uri.queryParameters['state'] ?? '';
+          final challenge = uri.queryParameters['challenge'] ?? '';
+          final back = uri.queryParameters['return'] ?? '';
+          if (!_discoverShape.hasMatch(state) ||
+              !_discoverShape.hasMatch(challenge) ||
+              back.isEmpty ||
+              back.length > 300) {
+            return null;
+          }
+          return DeepLinkPayload(
+            zendtag: '',
+            discoverState: state,
+            discoverChallenge: challenge,
+            discoverReturn: back,
+          );
+        }
         // app.usezend.app/z/{charge_uuid} with no key: the code on a Ziro till, opened by
         // the phone's own camera. Give link ids are never UUIDs and always carry a key.
         if (uri.pathSegments[0] == 'z' && _uuid.hasMatch(id) && uri.fragment.isEmpty) {
@@ -288,6 +313,13 @@ class DeepLinkPayload {
   /// filtered by [zappLinkParams].
   final Map<String, String>? zappQuery;
 
+  /// Non-null only for `app.usezend.app/connect/discover` links: the store's
+  /// check value, its PKCE challenge and where to send the person back. Zend
+  /// only follows the return address if the server accepts it (design D6).
+  final String? discoverState;
+  final String? discoverChallenge;
+  final String? discoverReturn;
+
   /// Inbox item id from an `app.usezend.app/n/{id}` link (notification email).
   final String? notificationId;
 
@@ -312,6 +344,9 @@ class DeepLinkPayload {
     this.zappSlug,
     this.interactionId,
     this.zappQuery,
+    this.discoverState,
+    this.discoverChallenge,
+    this.discoverReturn,
     this.notificationId,
     this.ziroChargeId,
   });
@@ -321,6 +356,8 @@ class DeepLinkPayload {
   bool get isZiroCharge => ziroChargeId != null;
 
   bool get isZApp => zappSlug != null || interactionId != null;
+
+  bool get isDiscoverAuth => discoverState != null;
 
   bool get isZlinkGive => zlinkGiveId != null;
   bool get isZlinkAsk => zlinkAskId != null;

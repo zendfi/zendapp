@@ -17,6 +17,7 @@ import 'src/features/deeplink/deep_link_handler.dart';
 import 'src/features/notifications/notification_opener.dart';
 import 'src/features/ziro/customer/pay_with_palm_screen.dart';
 import 'src/features/links/zlink_sheets.dart';
+import 'src/features/zapps/discover_sign_in.dart';
 import 'src/features/zapps/zapp_sheet.dart';
 import 'src/features/drop/drop_receiver_sheet.dart';
 import 'src/features/loading/loading_overlay.dart';
@@ -107,9 +108,7 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
             return;
           }
           // ignore: use_build_context_synchronously
-          pendingZlink.isZApp
-              ? openZAppLink(ctx, pendingZlink)
-              : openZlink(ctx, pendingZlink);
+          _openParkedLink(ctx, pendingZlink);
         });
       }
       final pendingDest = PendingNotificationService.consume();
@@ -420,6 +419,17 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Opens a link that waited for sign-in: an app, a money link, or the Discover web sign-in.
+  void _openParkedLink(BuildContext context, DeepLinkPayload p) {
+    if (p.isDiscoverAuth) {
+      openDiscoverSignIn(context, p);
+    } else if (p.isZApp) {
+      openZAppLink(context, p);
+    } else {
+      openZlink(context, p);
+    }
+  }
+
   void _handleDeepLink(DeepLinkPayload payload) {
     // app.usezend.app/n/{id} — "Open" in a notification email. Parked until
     // signed in and unlocked (onAuthenticated / _onLockStateChanged).
@@ -444,7 +454,9 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
     // Zlinks — app.usezend.app/z/{id}#{key} (claim) and /a/{id} (pay).
     // Signed out: the welcome screen shows "X sent you ₦…" and the link opens
     // right after Continue with Google (see onAuthenticated).
-    if (payload.isZlink || payload.isZApp) {
+    // Signing in to Discover on the web (app.usezend.app/connect/discover) rides the
+    // same holder: it waits for sign-in and the app lock, then asks the person.
+    if (payload.isZlink || payload.isZApp || payload.isDiscoverAuth) {
       final context = _navigatorKey.currentContext;
       if (!widget.model.isAuthenticated ||
           widget.model.appLockService.isLocked ||
@@ -452,9 +464,7 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
         PendingZlink.store(payload);
         return;
       }
-      payload.isZApp
-          ? openZAppLink(context, payload)
-          : openZlink(context, payload);
+      _openParkedLink(context, payload);
       return;
     }
 
@@ -919,7 +929,8 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
       // "Kemi sent you $20", and that comes first.
       final initial = DeepLinkHandler.initialLink;
       final arrivedByLink =
-          initial != null && (initial.isZlink || initial.isZApp);
+          initial != null &&
+          (initial.isZlink || initial.isZApp || initial.isDiscoverAuth);
       if (arrivedByLink) await LanguageIntroScreen.markSeen();
       final showIntro =
           !arrivedByLink && await LanguageIntroScreen.shouldShow();
