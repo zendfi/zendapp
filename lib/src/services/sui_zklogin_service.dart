@@ -918,13 +918,25 @@ class SuiZkLoginService {
   /// Deliberately does not replace the active signing session. A step-up proves
   /// who is present; it is not a new signing grant, and conflating the two would
   /// silently extend the ephemeral key's lifetime.
-  Future<void> satisfyStepUp() async {
-    final keyPair = await _signing.generateEphemeralKeyPair();
+  ///
+  /// On web, pass [prepared] from [prepareStepUp] when this runs from a tap. Minting the
+  /// session is a network round trip, and a browser only opens Google's window while the tap is
+  /// still fresh, so doing both inside the tap gets the window blocked (and on Safari it never
+  /// answers). See [preparePublicSignIn], which has the same constraint. It is used up here
+  /// whether or not this succeeds; a retry needs a new one.
+  Future<void> satisfyStepUp({PreparedZkLoginSignIn? prepared}) async {
+    final usable = prepared != null && prepared.isUsable;
+    if (prepared != null && !usable) prepared.dispose();
+    final keyPair = usable
+        ? prepared.keyPair
+        : await _signing.generateEphemeralKeyPair();
     try {
-      final init = await _api.createSuiZkLoginSession(
-        extendedEphemeralPublicKey: keyPair.extendedPublicKeyBase64,
-        jwtRandomness: _generateRandomness(),
-      );
+      final init = usable
+          ? prepared.init
+          : await _api.createSuiZkLoginSession(
+              extendedEphemeralPublicKey: keyPair.extendedPublicKeyBase64,
+              jwtRandomness: _generateRandomness(),
+            );
       final tokens = await _oauth.signInForIdToken(
         nonce: init.nonce,
         prompt: SuiOAuthPrompt.stepUp,
@@ -936,6 +948,30 @@ class SuiZkLoginService {
     } finally {
       // This key never signs anything, so it is discarded immediately.
       keyPair.zeroize();
+    }
+  }
+
+  /// Mints the session a step-up will use, ahead of the tap that starts it. Pass the result to
+  /// [satisfyStepUp], or call [PreparedZkLoginSignIn.dispose] on it: it holds a live key.
+  ///
+  /// Unlike [preparePublicSignIn] this goes through the signed-in route, so the pending session
+  /// belongs to the person and the server accepts it for a step-up.
+  Future<PreparedZkLoginSignIn> prepareStepUp() async {
+    final keyPair = await _signing.generateEphemeralKeyPair();
+    final randomness = _generateRandomness();
+    try {
+      final init = await _api.createSuiZkLoginSession(
+        extendedEphemeralPublicKey: keyPair.extendedPublicKeyBase64,
+        jwtRandomness: randomness,
+      );
+      return PreparedZkLoginSignIn._(
+        keyPair: keyPair,
+        randomness: randomness,
+        init: init,
+      );
+    } catch (_) {
+      keyPair.zeroize();
+      rethrow;
     }
   }
 

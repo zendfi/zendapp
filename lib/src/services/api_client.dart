@@ -35,6 +35,19 @@ class ApiClient {
   /// keeps that safe.
   VoidCallback? onUnauthorized;
 
+  /// 401 answers that are about one action, not about the session. The person is still signed in:
+  /// they only need to "confirm it's you" (or try that again). Signing them out here sent them
+  /// back to the welcome screen in the middle of setting up ZendID.
+  static const _actionLevel401Codes = {'STEP_UP_REQUIRED', 'INVALID_ID_TOKEN'};
+
+  /// Whether a 401 means the Zend session itself is gone. Anything not recognised as an
+  /// action-level answer counts as session death, as before.
+  static bool _meansSessionIsDead(Response<dynamic> response) {
+    final body = response.data;
+    final code = body is Map<String, dynamic> ? body['error'] : null;
+    return !(code is String && _actionLevel401Codes.contains(code));
+  }
+
   /// Exposes the underlying Dio instance for services that need direct access.
   Dio get dio => _dio;
 
@@ -123,7 +136,7 @@ class ApiClient {
 
         final response = error.response;
 
-        if (response?.statusCode == 401) {
+        if (response?.statusCode == 401 && _meansSessionIsDead(response!)) {
           _secureStorage.delete(key: _tokenKey);
           onUnauthorized?.call();
         }

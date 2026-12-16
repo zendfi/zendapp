@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:ziro_vision/ziro_vision.dart';
@@ -20,6 +21,7 @@ import '../../../design/zend_settings.dart';
 import '../../../design/zend_tokens.dart';
 import '../../../navigation/zend_routes.dart';
 import '../../../services/sui_transaction_verifier.dart';
+import '../../../services/sui_zklogin_service.dart' show PreparedZkLoginSignIn;
 import '../../profile/human_verification_screen.dart';
 import '../shared/ziro_bytes.dart';
 import '../shared/ziro_copy.dart';
@@ -580,6 +582,16 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
     super.initState();
     // Load the palm reader while they read the consent screen.
     widget.svc.vision.prepare().ignore();
+    // And get "Confirm it's you" ready, for the browser's sake (see [_begin]).
+    if (kIsWeb) unawaited(_warmStepUp());
+  }
+
+  @override
+  void dispose() {
+    // Holds a live key, so it is never just dropped.
+    _stepUp?.dispose();
+    _stepUp = null;
+    super.dispose();
   }
 
   bool _agree = false;
@@ -591,19 +603,74 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
   String? _error;
   ZiroLimits? _limits;
 
-  Future<void> _begin() async {
-    setState(() => _error = null);
+  /// Taps on "Confirm it's you" are ignored while one is running. Without this a second tap
+  /// opened a second Google window over the first, and the two answers got mixed up.
+  bool _busy = false;
+  bool _warming = false;
+  PreparedZkLoginSignIn? _stepUp;
+
+  /// Web only: gets the session that "Confirm it's you" uses ready before the tap. A browser only
+  /// opens Google's window while the tap that asked for it is fresh, and getting a session takes a
+  /// network round trip, so it can't happen after the tap (the window is blocked, and on Safari it
+  /// never answers). Same reason sign-in does this (`WelcomeScreen`).
+  Future<void> _warmStepUp() async {
+    if (_warming) return;
+    if (mounted) setState(() => _warming = true);
     try {
-      await ZendScope.of(context).zkLoginService.satisfyStepUp();
+      final prepared = await ZendScope.read(context).zkLoginService.prepareStepUp();
+      if (!mounted) {
+        prepared.dispose();
+        return;
+      }
+      _stepUp?.dispose();
+      _stepUp = prepared;
+    } catch (error) {
+      // The button says "getting ready" and the next tap tries again. It never falls back to
+      // starting one inside the tap, which is what failed.
+      debugPrint('ZendID confirm-it\'s-you pre-warm failed: $error');
+    } finally {
+      if (mounted) setState(() => _warming = false);
+    }
+  }
+
+  Future<void> _begin() async {
+    if (_busy) return;
+    final zk = ZendScope.of(context).zkLoginService;
+
+    PreparedZkLoginSignIn? prepared;
+    if (kIsWeb) {
+      prepared = _stepUp;
+      _stepUp = null;
+      if (prepared == null || !prepared.isUsable) {
+        prepared?.dispose();
+        unawaited(_warmStepUp());
+        setState(() => _error = 'Almost ready. Tap again in a second.');
+        return;
+      }
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await zk.satisfyStepUp(prepared: prepared);
       final s = await widget.svc.api.enrollStart(consentVersion: kZiroConsentVersion, faceOptIn: _face);
       final cfg = await widget.svc.config();
+      if (!mounted) return;
       setState(() {
         _start = s;
         _limits = cfg.defaults;
         _step = _E.capture;
       });
     } catch (e) {
-      setState(() => _error = ziroErrorText(e));
+      if (mounted) setState(() => _error = ziroErrorText(e));
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        // The session was used up, so a retry needs a new one.
+        if (kIsWeb && _step == _E.consent) unawaited(_warmStepUp());
+      }
     }
   }
 
@@ -711,7 +778,12 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
           ),
           if (_error != null) Text(_error!, style: TextStyle(color: zt.destructive)),
           const SizedBox(height: 16),
-          PrimaryButton(label: 'Confirm it\'s you and continue', onPressed: _agree ? _begin : null),
+          PrimaryButton(
+            label: 'Confirm it\'s you and continue',
+            // Also busy while getting ready, so the usual case is a short wait, not an error.
+            isLoading: _busy || _warming,
+            onPressed: _agree ? _begin : null,
+          ),
         ]);
       case _E.capture:
         body = PalmCaptureView(
