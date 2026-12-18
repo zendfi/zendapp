@@ -27,6 +27,22 @@ import 'ziro_models.dart';
 /// enclave asks for the customer's Ziro PIN on every payment it takes.
 const bool kZiroWebTill = kIsWeb;
 
+/// Set-up and rescan in a browser send only the palm crops to the enclave, and skip the phone's
+/// own palm model: a 29 MB download (18 MB model + 11 MB runtime) that the shop check never uses,
+/// since the enclave reads the crops with its own model. Needs an enclave that accepts a set-up
+/// without the phone's palm numbers (ziro/enclave `template_parts`), so it is off until
+/// that enclave is live: set the GitHub repo variable `ZIRO_CROPS_ONLY` to `true` and deploy the
+/// web app again. Phones keep the model in the app, so they are not affected.
+const bool kZiroEnrolCropsOnly = bool.fromEnvironment('ZIRO_CROPS_ONLY');
+
+/// Whether set-up and rescan read the palm on this device with the phone model too.
+bool get ziroEnrolEmbedsOnPhone => !(kIsWeb && kZiroEnrolCropsOnly);
+
+/// The `palms` part of a set-up or rescan payload: the phone's palm numbers, or nothing when
+/// they weren't made (browser, [kZiroEnrolCropsOnly]) and the enclave reads the crops instead.
+List<Map<String, Object?>>? ziroPalmsPayload(CapturedEvent cap) =>
+    cap.palms.isEmpty || cap.palms.any((p) => p.embedding.isEmpty) ? null : [for (final p in cap.palms) p.toJson()];
+
 const _kAlias = 'ziro_device';
 const _kDeviceId = 'ziro.device_id';
 const _kCredential = 'ziro.device_credential';

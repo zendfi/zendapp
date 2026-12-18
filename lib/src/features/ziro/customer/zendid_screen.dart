@@ -472,7 +472,7 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
     try {
       // Usually loaded already (started when set-up opened). Meanwhile the camera is on and the
       // scanner says "Getting ready", so the customer can line up their hand.
-      await widget.svc.vision.prepare();
+      await widget.svc.vision.prepare(palmModel: ziroEnrolEmbedsOnPhone);
       if (!mounted) return;
       setState(() => _ready = true);
       _sub?.cancel();
@@ -514,7 +514,13 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
       });
       // The 6 sharpest crops of each hand go, sealed, to the enclave, which reads them into this
       // person's palm details ([kZiroEnrolCrops]) and keeps no pictures.
-      await widget.svc.vision.startCapture(mode: CaptureMode.enroll, face: widget.face, claheCrops: kZiroEnrolCrops, timeout: const Duration(seconds: 60));
+      await widget.svc.vision.startCapture(
+        mode: CaptureMode.enroll,
+        face: widget.face,
+        claheCrops: kZiroEnrolCrops,
+        embed: ziroEnrolEmbedsOnPhone,
+        timeout: const Duration(seconds: 60),
+      );
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
     }
@@ -581,7 +587,7 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
   void initState() {
     super.initState();
     // Load the palm reader while they read the consent screen.
-    widget.svc.vision.prepare().ignore();
+    widget.svc.vision.prepare(palmModel: ziroEnrolEmbedsOnPhone).ignore();
     // And get "Confirm it's you" ready, for the browser's sake (see [_begin]).
     if (kIsWeb) unawaited(_warmStepUp());
   }
@@ -709,9 +715,10 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
       _error = null;
     });
     try {
+      final palms = ziroPalmsPayload(cap);
       final receipt = await widget.svc.sendRecord(start, {
         'model_version': cap.modelVersion,
-        'palms': [for (final p in cap.palms) p.toJson()],
+        'palms': ?palms,
         'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
         'geometry': cap.geometry,
         'face': cap.face,
@@ -971,7 +978,7 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
   void initState() {
     super.initState();
     // Load the palm reader while they confirm it's them.
-    widget.svc.vision.prepare().ignore();
+    widget.svc.vision.prepare(palmModel: ziroEnrolEmbedsOnPhone).ignore();
     _begin();
   }
 
@@ -992,9 +999,10 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
       _error = null;
     });
     try {
+      final palms = ziroPalmsPayload(cap);
       final receipt = await widget.svc.sendRecord(start, {
         'model_version': cap.modelVersion,
-        'palms': [for (final p in cap.palms) p.toJson()],
+        'palms': ?palms,
         'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
         'geometry': cap.geometry,
         'face': null,
