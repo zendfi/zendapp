@@ -14,9 +14,19 @@
 //    Large engine files come from the HTTP cache (immutable), so this costs almost no data.
 //  - Kill switch: build with `__ZEND_SW__` set to `off` and this worker unregisters itself and
 //    clears its caches on the next visit.
+//  - ZendID's hand finder (about 22 MB, 10 MB compressed) is the one exception to "large files
+//    come from the HTTP cache": it has a cache of its own that outlives builds. Browsers may drop
+//    HTTP-cache entries any time, and the per-build cache below is deleted on every deploy, so
+//    the first ZendID set-up after either would wait for the download. These files sit under
+//    versioned paths (tool/fetch_ziro_assets.sh), so a stored copy never goes stale: they are
+//    served from this cache first, and the page asks for them to be fetched ahead of time, when it
+//    has been open a while and the connection allows (zend_sw_register.js). Replace a file under
+//    the same name and you must bump MODELS_VERSION; a renamed file needs nothing.
 const BUILD = '__ZEND_BUILD__';
 const ENABLED = '__ZEND_SW__' !== 'off';
 const CACHE = `zend-web-${BUILD}`;
+const MODELS_VERSION = 'v1';
+const MODELS = `zend-ziro-models-${MODELS_VERSION}`;
 const SHELL = [
   './',
   'index.html',
@@ -56,7 +66,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (!ENABLED || name !== CACHE) await caches.delete(name);
+      // This build's cache and the current model cache stay; everything else on the origin goes.
+      if (!ENABLED || (name !== CACHE && name !== MODELS)) await caches.delete(name);
     }
     if (!ENABLED) {
       await self.registration.unregister();
@@ -66,9 +77,36 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// ZendID's model files: the versioned paths under /ziro/vendor/ and the onnx files in /ziro/models/.
+function isModelFile(url) {
+  return url.pathname.startsWith('/ziro/vendor/') || /^\/ziro\/models\/[^/]+\.onnx$/.test(url.pathname);
+}
+
+// Fetches [urls] into the model cache, two at a time so the app keeps most of the connection.
+// A file that fails part-way isn't stored (add() only stores a complete 200); the next visit
+// tries again.
+async function keepModelFiles(urls) {
+  const cache = await caches.open(MODELS);
+  const todo = [];
+  for (const u of urls.slice(0, 20)) {
+    const url = new URL(u, self.location.origin);
+    if (!cacheable(url) || !isModelFile(url)) continue;
+    if (!(await cache.match(url.href, { ignoreVary: true }))) todo.push(url.href);
+  }
+  let next = 0;
+  const lane = async () => {
+    while (next < todo.length) await cache.add(todo[next++]).catch(() => {});
+  };
+  await Promise.all([lane(), lane()]);
+}
+
 // The page sends the files it loaded (performance entries), once Flutter has started.
 self.addEventListener('message', (event) => {
   const d = event.data || {};
+  if (ENABLED && d.type === 'zend-prefetch-ziro' && Array.isArray(d.urls)) {
+    event.waitUntil(keepModelFiles(d.urls));
+    return;
+  }
   if (!ENABLED || d.type !== 'zend-cache-urls' || !Array.isArray(d.urls)) return;
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -90,6 +128,22 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (!cacheable(url)) return;
+  // Model files: the stored copy first (their paths never change content), else the network, and
+  // keep what came, so whatever the page loads on demand is there next time too. Range requests
+  // aren't ours to answer from a whole file.
+  if (isModelFile(url) && !req.headers.has('range')) {
+    event.respondWith((async () => {
+      const hit = await caches.match(req, { cacheName: MODELS, ignoreVary: true });
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok && res.status === 200 && res.type === 'basic') {
+        const copy = res.clone();
+        caches.open(MODELS).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    })());
+    return;
+  }
   const navigation = req.mode === 'navigate';
   event.respondWith((async () => {
     try {

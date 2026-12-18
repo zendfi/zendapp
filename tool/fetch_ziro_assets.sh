@@ -80,5 +80,14 @@ if [[ "$what" == "all" || "$what" == "web" ]]; then
     cp "$tmp/ort/package/dist/$f" "$out/$ortdir/$f"
   done
   cp "$tmp/ort/package/LICENSE" "$out/$ortdir/LICENSE" 2>/dev/null || true
+  # web/ziro/prefetch.json is what browsers download ahead of time (zend_sw_register.js): it must
+  # name the hand finder's files, and every file it names must exist.
+  for p in "/ziro/vendor/$tv/vision_bundle.mjs" "/ziro/vendor/$tv/wasm/vision_wasm_internal.js" \
+           "/ziro/vendor/$tv/wasm/vision_wasm_internal.wasm" "/ziro/vendor/$hand"; do
+    grep -qF "\"$p\"" web/ziro/prefetch.json || { echo "web/ziro/prefetch.json doesn't list $p; update it with the version" >&2; exit 1; }
+  done
+  while IFS= read -r u; do
+    [[ -f "web$u" ]] || { echo "web/ziro/prefetch.json lists $u, which doesn't exist" >&2; exit 1; }
+  done < <(grep -o '"/ziro/[^"]*"' web/ziro/prefetch.json | tr -d '"')
   echo "web: $out (tasks-vision $TV_VERSION)"
 fi

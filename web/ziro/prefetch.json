@@ -1,0 +1,9 @@
+{
+  "_comment": "Files the hand finder loads (ziro_vision_web.mjs prepare()), fetched ahead of time by zend_sw_register.js and kept by zend_sw.js. Keep in step with the paths in ziro_vision_web.mjs: tool/fetch_ziro_assets.sh checks them. The palm model (models/palm_embedding.onnx and ort-*) is left out: a browser set-up only needs it until ZIRO_CROPS_ONLY is on.",
+  "urls": [
+    "/ziro/vendor/tasks-vision-1.2.3/vision_bundle.mjs",
+    "/ziro/vendor/tasks-vision-1.2.3/wasm/vision_wasm_internal.js",
+    "/ziro/vendor/tasks-vision-1.2.3/wasm/vision_wasm_internal.wasm",
+    "/ziro/vendor/hand_landmarker-fbc2a30080c3.task"
+  ]
+}

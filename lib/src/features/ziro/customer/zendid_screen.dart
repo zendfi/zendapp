@@ -76,7 +76,16 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
         if (s.isSetUp) p = await _svc!.api.myPayments();
         // Someone set up will likely pay or rescan next: load the hand finder now, so the
         // scanner opens ready. Set-up loads its own (with the palm model) from its first screen.
-        if (s.isSetUp) _svc!.vision.prepare(palmModel: false).ignore();
+        if (s.isSetUp) {
+          _svc!.vision.prepare(palmModel: false).ignore();
+        } else if (kIsWeb && kZiroEnrolCropsOnly) {
+          // About to set up, in a browser: get the hand finder going now, so it is ready by the
+          // time they have read the intro, done the selfie check and agreed. Its files are
+          // usually stored already (zend_sw_register.js), so this is only starting it up. Only
+          // when set-up needs nothing else: with the phone palm model too it's a 29 MB download
+          // that someone just looking around shouldn't pay for.
+          _svc!.vision.prepare(palmModel: false).ignore();
+        }
       }
       var human = _humanStatus;
       if (ZendFeatures.humanBadge) {
