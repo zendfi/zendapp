@@ -1,12 +1,50 @@
 /// Zend core's Ziro routes (contracts.md §5), under `/api/zend/v2/ziro`.
 library;
 
+import '../../../models/api_exceptions.dart';
 import '../../../services/api_client.dart';
+import 'ziro_copy.dart';
 import 'ziro_models.dart';
 
+/// Whether [e] is a request that never got an answer (no signal, too slow), as opposed to the
+/// server answering "no". Only these are worth asking again.
+bool ziroNoAnswer(Object e) => e is RequestTimeoutException || e is NetworkException;
+
+/// Runs [run], and once more after [wait] when it got no answer. The calls this is used for only
+/// read, so asking twice is harmless.
+Future<T> ziroRetriedOnce<T>(Future<T> Function() run, {Duration wait = const Duration(seconds: 1)}) async {
+  try {
+    return await run();
+  } catch (e) {
+    if (!ziroNoAnswer(e)) rethrow;
+    await Future<void>.delayed(wait);
+    return run();
+  }
+}
+
+/// A transaction that was sent but hasn't finished, after [ZiroApi.submitTx] waited as long as it
+/// should. Nothing is lost: [retry] sends the same signed transaction again and carries on where
+/// it stopped. Starting the set-up over instead could open a second account.
+class ZiroPendingSubmit extends ZiroException {
+  ZiroPendingSubmit(this.retry) : super(ZiroCopy.stillFinishing, code: 'PENDING');
+  final Future<(String, ZiroCustomerStatus?)> Function() retry;
+}
+
 class ZiroApi {
-  ZiroApi(this._api);
+  /// [submitWaits] is how long to wait before each new try of a transaction that hasn't finished
+  /// (see [submitTx]); its length is the number of retries.
+  ZiroApi(
+    this._api, {
+    this.submitWaits = const [
+      Duration(seconds: 2),
+      Duration(seconds: 3),
+      Duration(seconds: 4),
+      Duration(seconds: 6),
+      Duration(seconds: 8),
+    ],
+  });
   final ApiClient _api;
+  final List<Duration> submitWaits;
 
   ApiClient get client => _api;
 
@@ -254,24 +292,60 @@ class ZiroApi {
   Future<ZiroSponsoredTx> deletePrepare() async =>
       ZiroSponsoredTx(await _call('POST', '/me/delete/prepare'));
 
+  /// Core's own trouble (it or the enclave couldn't finish a step, which it remembers) is worth
+  /// another try; so is `EXPIRED` once a first try is out, which is that try still running.
+  bool _worthAskingAgain(Object e, int attempt) {
+    if (e is! ApiException) return false;
+    if (e.errorCode == 'EXPIRED') return attempt > 0;
+    return e.statusCode >= 500 || const {'TRY_AGAIN', 'NOT_BOUND', 'ENCLAVE_UNAVAILABLE'}.contains(e.errorCode);
+  }
+
+  /// Sends the signed transaction and returns its digest and the customer's new status.
+  ///
+  /// Core finishes in steps (the chain runs it, then ZendID is switched on), and on a weak
+  /// connection or a slow chain a step can lag or the answer can be lost. Core remembers a
+  /// transaction it has run, so asking again with the same bytes carries on where it stopped
+  /// instead of failing. This asks again, with growing gaps, when
+  ///  - core answers `PENDING` (HTTP 202, which is *not* an error to the HTTP client: it used to
+  ///    be taken for success, and the app said "ZendID is on" while it wasn't),
+  ///  - there was no answer at all, or
+  ///  - core says `EXPIRED` after a first try, which is that first try still running.
+  /// After the last gap it stops with [ZiroCopy.stillFinishing].
   Future<(String, ZiroCustomerStatus?)> submitTx({
     required ZiroSponsoredTx tx,
     required String purpose,
     required String userSignature,
     String? ref,
   }) async {
-    final r = await _call('POST', '/tx/submit', {
+    final body = {
       'purpose': purpose,
       'ref': ?ref,
       'transaction_data_bcs': tx.transactionDataBcs,
       'sponsor_signature': tx.sponsorSignature,
       'user_signature': userSignature,
-    });
-    final s = r['status'];
-    return (
-      '${r['digest'] ?? ''}',
-      s is Map ? ZiroCustomerStatus(Map<String, dynamic>.from(s)) : null,
-    );
+    };
+    for (var attempt = 0;; attempt++) {
+      Map<String, dynamic>? r;
+      try {
+        r = await _call('POST', '/tx/submit', body);
+        if (r['error'] == 'PENDING') r = null;
+      } catch (e) {
+        if (!ziroNoAnswer(e) && !_worthAskingAgain(e, attempt)) rethrow;
+      }
+      if (r != null) {
+        final s = r['status'];
+        return (
+          '${r['digest'] ?? ''}',
+          s is Map ? ZiroCustomerStatus(Map<String, dynamic>.from(s)) : null,
+        );
+      }
+      if (attempt >= submitWaits.length) {
+        // Out of patience, not out of options: the same signed transaction can be sent again,
+        // so hand the caller that, rather than a reason to start over.
+        throw ZiroPendingSubmit(() => submitTx(tx: tx, purpose: purpose, userSignature: userSignature, ref: ref));
+      }
+      await Future<void>.delayed(submitWaits[attempt]);
+    }
   }
 
   Future<List<ZiroCustomerPayment>> myPayments({String? before}) async =>

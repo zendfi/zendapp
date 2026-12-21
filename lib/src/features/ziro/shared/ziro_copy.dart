@@ -8,6 +8,8 @@ import '../../../models/api_exceptions.dart';
 
 abstract final class ZiroCopy {
   static const failed = "That didn't go through. Try again.";
+  static const scanUnclear = "We couldn't read your palm clearly. Hold it still in good light and scan again.";
+  static const stillFinishing = 'Almost done, but it is taking longer than usual. Tap again to finish.';
   static const holdPalm = 'Hold up either palm';
   static const handsLength = 'Hold your palm about 20 cm from the camera';
   static const holdStill = 'Hold still';

@@ -237,6 +237,7 @@ class ZiroService {
     final own = switch (code) {
       'PAUSED' => ZiroCopy.paused,
       'NOT_READY' => ZiroCopy.notReady,
+      'SCAN_UNCLEAR' => ZiroCopy.scanUnclear,
       _ => null,
     };
     throw ZiroException(

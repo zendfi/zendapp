@@ -23,6 +23,7 @@ import '../../../navigation/zend_routes.dart';
 import '../../../services/sui_transaction_verifier.dart';
 import '../../../services/sui_zklogin_service.dart' show PreparedZkLoginSignIn;
 import '../../profile/human_verification_screen.dart';
+import '../shared/ziro_api.dart' show ZiroPendingSubmit, ziroRetriedOnce;
 import '../shared/ziro_bytes.dart';
 import '../shared/ziro_copy.dart';
 import '../shared/ziro_models.dart';
@@ -66,47 +67,68 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
     }
   }
 
+  /// A call's answer or its failure, so calls can run side by side and be read in order.
+  Future<({T? value, Object? error})> _settle<T>(Future<T> call) =>
+      call.then<({T? value, Object? error})>((v) => (value: v, error: null), onError: (Object e) => (value: null, error: e));
+
+  /// What the screen needs to show itself: the config, the person's status and the selfie check.
+  /// These ask together (a weak connection used to pay for each in turn, then show nothing until
+  /// the last, and one timeout lost the whole screen), and one that got no answer is asked once
+  /// more. The payments list comes after, in the background: it isn't needed to see the screen.
   Future<void> _load() async {
+    final svc = _svc!;
     try {
-      final c = await _svc!.config(refresh: true);
+      final cfgCall = _settle(ziroRetriedOnce(() => svc.config(refresh: true)));
+      final meCall = _settle(ziroRetriedOnce(() => svc.api.me()));
+      final humanCall = ZendFeatures.humanBadge ? _settle(_model.walletService.apiClient.getHumanVerification()) : null;
+      final cfg = await cfgCall;
+      final cfgError = cfg.error;
+      if (cfgError != null) throw cfgError;
+      final c = cfg.value!;
       ZiroCustomerStatus? s;
-      var p = const <ZiroCustomerPayment>[];
       if (c.enabled) {
-        s = await _svc!.api.me();
-        if (s.isSetUp) p = await _svc!.api.myPayments();
-        // Someone set up will likely pay or rescan next: load the hand finder now, so the
-        // scanner opens ready. Set-up loads its own (with the palm model) from its first screen.
-        if (s.isSetUp) {
-          _svc!.vision.prepare(palmModel: false).ignore();
-        } else if (kIsWeb && kZiroEnrolCropsOnly) {
-          // About to set up, in a browser: get the hand finder going now, so it is ready by the
-          // time they have read the intro, done the selfie check and agreed. Its files are
-          // usually stored already (zend_sw_register.js), so this is only starting it up. Only
-          // when set-up needs nothing else: with the phone palm model too it's a 29 MB download
-          // that someone just looking around shouldn't pay for.
-          _svc!.vision.prepare(palmModel: false).ignore();
-        }
+        final me = await meCall;
+        final meError = me.error;
+        if (meError != null) throw meError;
+        s = me.value;
       }
       var human = _humanStatus;
-      if (ZendFeatures.humanBadge) {
-        try {
-          final h = await _model.walletService.apiClient.getHumanVerification();
-          human = h['badge'] == true ? 'active' : (h['status'] as String? ?? 'none');
-        } catch (_) {
-          // The palm part still works; the real-person row just shows what we knew.
-        }
+      if (humanCall != null) {
+        // The palm part still works without it; the row just shows what we knew.
+        final h = (await humanCall).value;
+        if (h != null) human = h['badge'] == true ? 'active' : (h['status'] as String? ?? 'none');
       }
-      if (mounted) {
-        setState(() {
-          _config = c;
-          _status = s;
-          _payments = p;
-          _humanStatus = human;
-          _error = null;
-        });
+      if (!mounted) return;
+      setState(() {
+        _config = c;
+        _status = s;
+        _humanStatus = human;
+        _error = null;
+      });
+      if (s != null && s.isSetUp) {
+        // Someone set up will likely pay or rescan next: load the hand finder now, so the
+        // scanner opens ready. Set-up loads its own (with the palm model) from its first screen.
+        svc.vision.prepare(palmModel: false).ignore();
+        unawaited(_loadPayments());
+      } else if (c.enabled && kIsWeb && kZiroEnrolCropsOnly) {
+        // About to set up, in a browser: get the hand finder going now, so it is ready by the
+        // time they have read the intro, done the selfie check and agreed. Its files are
+        // usually stored already (zend_sw_register.js), so this is only starting it up. Only
+        // when set-up needs nothing else: with the phone palm model too it's a 29 MB download
+        // that someone just looking around shouldn't pay for.
+        svc.vision.prepare(palmModel: false).ignore();
       }
     } catch (e) {
       if (mounted) setState(() => _error = ziroErrorText(e));
+    }
+  }
+
+  Future<void> _loadPayments() async {
+    try {
+      final p = await ziroRetriedOnce(() => _svc!.api.myPayments());
+      if (mounted) setState(() => _payments = p);
+    } catch (_) {
+      // The list is nice to have: it stays as it was, and the next refresh tries again.
     }
   }
 
@@ -611,6 +633,9 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
 
   bool _agree = false;
   bool _face = false;
+
+  /// Set when the last try sent the transaction and it hadn't finished (see [ZiroPendingSubmit]).
+  Future<(String, ZiroCustomerStatus?)> Function()? _finish;
   ZiroEnrollStart? _start;
   CapturedEvent? _cap;
   bool _capLit = false;
@@ -719,46 +744,66 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
 
   Future<void> _save() async {
     final cap = _cap!, start = _start!, limits = _limits!;
+    // The transaction was sent but hadn't finished the last time: send the same one again. Going
+    // through the set-up again from here could open a second account.
+    final finish = _finish;
+    _finish = null;
     setState(() {
       _step = _E.saving;
       _error = null;
     });
     try {
-      final palms = ziroPalmsPayload(cap);
-      final receipt = await widget.svc.sendRecord(start, {
-        'model_version': cap.modelVersion,
-        'palms': ?palms,
-        'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
-        'geometry': cap.geometry,
-        'face': cap.face,
-        'pin': _pin,
-        'diag': ziroEnrolDiag(cap, torch: _capLit),
-      });
-      _pin = null;
-      final tx = await widget.svc.api.enrollPrepare(receipt: receipt, limits: limits);
-      final e = await widget.svc.expectation();
-      await widget.svc.signAndSubmit(
-        tx,
-        'enroll',
-        (b) => verifyZiroEnroll(
-          b,
-          expectation: e,
-          perPaymentMax: limits.perPaymentMax,
-          noPinMax: limits.noPinMax,
-          dailyMax: limits.dailyMax,
-          commitment: zUnhex(receipt.commitmentHex),
-        ),
-      );
+      if (finish != null) {
+        await finish();
+      } else {
+        final palms = ziroPalmsPayload(cap);
+        final receipt = await widget.svc.sendRecord(start, {
+          'model_version': cap.modelVersion,
+          'palms': ?palms,
+          'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
+          'geometry': cap.geometry,
+          'face': cap.face,
+          'pin': _pin,
+          'diag': ziroEnrolDiag(cap, torch: _capLit),
+        });
+        _pin = null;
+        final tx = await widget.svc.api.enrollPrepare(receipt: receipt, limits: limits);
+        final e = await widget.svc.expectation();
+        await widget.svc.signAndSubmit(
+          tx,
+          'enroll',
+          (b) => verifyZiroEnroll(
+            b,
+            expectation: e,
+            perPaymentMax: limits.perPaymentMax,
+            noPinMax: limits.noPinMax,
+            dailyMax: limits.dailyMax,
+            commitment: zUnhex(receipt.commitmentHex),
+          ),
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ZendID is on')));
       Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (e is ZiroPendingSubmit) _finish = e.retry;
+      if (e is ZiroException && e.code == 'SCAN_UNCLEAR') {
+        // Nothing was saved. The same scan would be refused again, so scan again (the PIN is
+        // asked again after it; the confirmation from Google still stands).
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
         setState(() {
-          _error = ziroErrorText(e);
-          _step = _E.limits;
+          _cap = null;
+          _pin = null;
+          _error = null;
+          _step = _E.capture;
         });
+        return;
       }
+      setState(() {
+        _error = ziroErrorText(e);
+        _step = _E.limits;
+      });
     }
   }
 
@@ -983,6 +1028,33 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
   String? _error;
   bool _saving = false;
 
+  /// Set when the last try sent the transaction and it hadn't finished (see [ZiroPendingSubmit]).
+  Future<(String, ZiroCustomerStatus?)> Function()? _finish;
+
+  /// Sends the same transaction again, rather than scanning and setting everything up once more.
+  Future<void> _finishPending() async {
+    final finish = _finish;
+    if (finish == null) return;
+    _finish = null;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await finish();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your palms are updated')));
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      if (e is ZiroPendingSubmit) _finish = e.retry;
+      setState(() {
+        _error = ziroErrorText(e);
+        _saving = false;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1024,13 +1096,28 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your palms are updated')));
       Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (e is ZiroException && e.code == 'SCAN_UNCLEAR') {
+        // Nothing was saved and the current palms stay as they were. Scan again with the same
+        // confirmation: it is still good.
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        setState(() => _saving = false);
+        return;
+      }
+      if (e is ZiroPendingSubmit) {
+        // Keep the confirmation: the retry sends what was already sent.
+        _finish = e.retry;
         setState(() {
           _error = ziroErrorText(e);
           _saving = false;
-          _start = null;
         });
+        return;
       }
+      setState(() {
+        _error = ziroErrorText(e);
+        _saving = false;
+        _start = null;
+      });
     }
   }
 
@@ -1040,6 +1127,10 @@ class _PalmPayRescanScreenState extends State<PalmPayRescanScreen> {
     Widget body;
     if (_error != null) {
       body = ZendErrorState(title: _error!, subtitle: '', onRetry: () {
+        if (_finish != null) {
+          _finishPending();
+          return;
+        }
         setState(() => _error = null);
         _begin();
       });
