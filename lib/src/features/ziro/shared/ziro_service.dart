@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
@@ -291,6 +292,22 @@ class ZiroService {
     return r;
   }
 
+  /// The till's proof that the phone and app are genuine, for one scan. An Android till only has
+  /// one to give once the enclave has the Play keys; before that every scan asks for the PIN
+  /// anyway, and asking Play without them failed the scan (no cloud project in the app). When core
+  /// doesn't say (an older core), it tries Play and goes without if that can't be had.
+  Future<IntegrityResult> _tillIntegrity(Uint8List hash) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return vision.integrityToken(requestHash: hash);
+    final wanted = _config?.raw['android_play_integrity'];
+    if (wanted == false) return const IntegrityResult();
+    if (wanted == true) return vision.integrityToken(requestHash: hash);
+    try {
+      return await vision.integrityToken(requestHash: hash);
+    } on PlatformException {
+      return const IntegrityResult();
+    }
+  }
+
   /// Sends the capture for matching. Integrity is over sha256(challenge_id || nonce).
   /// The palm's crops go, sealed, to the enclave, whose own model reads them and searches
   /// everyone enrolled; the phone's own palm details aren't sent.
@@ -298,7 +315,7 @@ class ZiroService {
     final crops = [for (final p in cap.palms) ...p.crops].take(kZiroCheckCrops).toList();
     if (crops.isEmpty) throw const ZiroException(ZiroCopy.failed);
     final hash = await ziroRequestHash(ch.challengeId, zB64(ch.nonceB64));
-    final integrity = await vision.integrityToken(requestHash: hash);
+    final integrity = await _tillIntegrity(hash);
     final payload = {
       'model_version': kZiroOwnModel,
       'crops': crops,

@@ -19,6 +19,9 @@ abstract final class ZiroCopy {
   static const payAnotherWay = 'Pay another way';
   static const notEnough = 'Not enough in your Zend for this.';
   static const paused = 'ZendID is paused. Turn it back on in your Zend app.';
+  static const unconfirmed = "We couldn't confirm this payment. Check Payments before charging again.";
+  static const deviceLost = 'This phone needs to be set up again to take payments.';
+  static const unavailable = "ZendID isn't available right now. Try again soon.";
   static const notReady = "ZendID isn't ready yet. Try again in a moment.";
   static const paid = 'Paid';
   // Paying from your own phone.
@@ -39,6 +42,11 @@ abstract final class ZiroCopy {
       "We stopped this because something didn't look right. Your money hasn't moved.";
   static const duplicatePalm =
       'This palm is already set up for ZendID on another Zend account.';
+  static const duplicatePalmTitle = 'This palm is already in use';
+  static const duplicatePalmHelp =
+      "It's set up for ZendID on another Zend account. If that account is yours, sign in to it and "
+      "turn ZendID off, then come back here. If you can't get into it any more, or you've never set "
+      "up ZendID, contact support and we'll sort it out.";
   static const brightness =
       'Turn your screen brightness all the way up so palms read well.';
 
@@ -115,6 +123,8 @@ String ziroErrorText(Object e) {
   if (e is ZiroException) return e.message;
   if (e is PlatformException) return ziroCameraErrorCopy(e.code);
   if (e is ApiException) {
+    // The matcher or ZendID as a whole is down: say so, instead of a generic failure.
+    if (e.errorCode == 'ZIRO_UNAVAILABLE' || e.errorCode == 'ENCLAVE_UNAVAILABLE') return ZiroCopy.unavailable;
     if (e.statusCode < 500 && e.rawMessage.trim().isNotEmpty) {
       return e.rawMessage.trim();
     }

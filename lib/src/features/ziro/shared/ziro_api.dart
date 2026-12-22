@@ -111,12 +111,12 @@ class ZiroApi {
   Future<ZiroMerchant> registerMerchant({
     required String businessName,
     required String category,
-    required String campusId,
+    String? campusId,
   }) async => ZiroMerchant(
     await _call('POST', '/merchants', {
       'business_name': businessName,
       'category': category,
-      'campus_id': campusId,
+      'campus_id': ?campusId,
     }),
   );
 

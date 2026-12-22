@@ -16,12 +16,14 @@ import 'package:ziro_vision/ziro_vision.dart';
 import '../../../core/zend_features.dart';
 import '../../../core/zend_format.dart' show formatMoney;
 import '../../../core/zend_state.dart';
+import '../../../models/api_exceptions.dart' show ApiException;
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_settings.dart';
 import '../../../design/zend_tokens.dart';
 import '../../../navigation/zend_routes.dart';
 import '../../../services/sui_transaction_verifier.dart';
 import '../../../services/sui_zklogin_service.dart' show PreparedZkLoginSignIn;
+import '../../profile/contact_support_screen.dart';
 import '../../profile/human_verification_screen.dart';
 import '../shared/ziro_api.dart' show ZiroPendingSubmit, ziroRetriedOnce;
 import '../shared/ziro_bytes.dart';
@@ -472,6 +474,32 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
     await _start();
   }
 
+  /// "Try again" after a camera or reading error: the same camera, from the left palm.
+  Future<void> _retry() async {
+    if (_switching) return;
+    setState(() {
+      _switching = true;
+      _error = null;
+      _guide = 'Show your left palm';
+      _progress = 0;
+      _handsDone = 0;
+      _code = null;
+      _tick = false;
+      _ready = false;
+    });
+    try {
+      await widget.svc.vision.stopCapture();
+    } catch (_) {
+      // Nothing was running, or it already stopped.
+    }
+    _litAny = false;
+    try {
+      await _init();
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
   /// Switching starts the capture again from the left palm.
   Future<void> _switch() async {
     final to = ziroOtherCamera(_facing ?? CameraFacing.back);
@@ -595,13 +623,21 @@ class _PalmCaptureViewState extends State<PalmCaptureView> {
       Text(_error ?? _guide, style: TextStyle(color: _error != null ? zt.destructive : zt.textPrimary, fontSize: 20), textAlign: TextAlign.center),
       const SizedBox(height: 4),
       Text(note ?? ZiroCopy.handsLength, style: TextStyle(color: zt.textSecondary)),
+      if (_error != null) TextButton(onPressed: _switching ? null : _retry, child: const Text(ZiroCopy.tryAgain)),
     ]);
   }
 }
 
 // ===================== enrollment =====================
 
-enum _E { consent, capture, pin, confirmPin, limits, saving }
+/// The order is deliberate: the PIN comes before the scan, and the scan is sent as soon as it's
+/// taken ([_E.checking]). A palm that is already set up on another account, or a scan that isn't
+/// clear, is found right then, not after the limits screen, and neither costs a second PIN.
+enum _E { consent, pin, confirmPin, capture, checking, limits, saving, duplicate, restart }
+
+/// A scan receipt is good for 30 minutes at the enclave; asking again before that avoids
+/// sending the palms twice.
+const _kReceiptFresh = Duration(minutes: 25);
 
 class PalmPayEnrollScreen extends StatefulWidget {
   const PalmPayEnrollScreen({super.key, required this.svc});
@@ -633,15 +669,23 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
 
   bool _agree = false;
   bool _face = false;
+  bool _needsBadge = false;
 
   /// Set when the last try sent the transaction and it hadn't finished (see [ZiroPendingSubmit]).
   Future<(String, ZiroCustomerStatus?)> Function()? _finish;
   ZiroEnrollStart? _start;
   CapturedEvent? _cap;
   bool _capLit = false;
+  /// Kept until ZendID is on (or the person starts over): a retry after a failed finish needs it,
+  /// and without it the enclave refuses the scan with NEED_PIN and the person goes round again.
   String? _pin;
   String? _error;
   ZiroLimits? _limits;
+
+  /// The enclave's receipt for the scan, and when it came. With it the finish can be tried again
+  /// without sending the palms again.
+  ZiroReceipt? _receipt;
+  DateTime? _receiptAt;
 
   /// Taps on "Confirm it's you" are ignored while one is running. Without this a second tap
   /// opened a second Google window over the first, and the two answers got mixed up.
@@ -701,10 +745,16 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
       setState(() {
         _start = s;
         _limits = cfg.defaults;
-        _step = _E.capture;
+        _step = _E.pin;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = ziroErrorText(e));
+      if (mounted) {
+        setState(() {
+          _error = ziroErrorText(e);
+          // The real-person check is missing or ran out: the message alone is a dead end.
+          _needsBadge = e is ApiException && e.errorCode == 'HUMAN_BADGE_REQUIRED';
+        });
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -738,12 +788,98 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
     }
     setState(() {
       _error = null;
-      _step = _E.limits;
+      _step = _E.capture;
     });
   }
 
+  /// Everything back to the first screen: a new "Confirm it's you", a new scan, a new PIN.
+  void _startOver() {
+    _stepUp?.dispose();
+    _stepUp = null;
+    setState(() {
+      _start = null;
+      _cap = null;
+      _pin = null;
+      _receipt = null;
+      _receiptAt = null;
+      _finish = null;
+      _error = null;
+      _step = _E.consent;
+    });
+    if (kIsWeb) unawaited(_warmStepUp());
+  }
+
+  /// Sends the scan, sealed, to the enclave and keeps its receipt.
+  Future<ZiroReceipt> _sendScan() async {
+    final cap = _cap!, start = _start!;
+    final palms = ziroPalmsPayload(cap);
+    final receipt = await widget.svc.sendRecord(start, {
+      'model_version': cap.modelVersion,
+      'palms': ?palms,
+      'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
+      'geometry': cap.geometry,
+      'face': cap.face,
+      'pin': _pin,
+      'diag': ziroEnrolDiag(cap, torch: _capLit),
+    });
+    _receipt = receipt;
+    _receiptAt = DateTime.now();
+    return receipt;
+  }
+
+  /// Where an error from sending the scan leads. Null: stay and show it with "Try again".
+  /// Returns true when it moved the person somewhere else.
+  bool _routeScanError(Object e) {
+    final code = e is ZiroException ? e.code : null;
+    if (code == 'DUPLICATE_PALM') {
+      setState(() => _step = _E.duplicate);
+      return true;
+    }
+    if (code == 'EXPIRED') {
+      setState(() => _step = _E.restart);
+      return true;
+    }
+    if (code == 'WEAK_PIN') {
+      setState(() {
+        _pin = null;
+        _error = (e as ZiroException).message;
+        _step = _E.pin;
+      });
+      return true;
+    }
+    if (code == 'SCAN_UNCLEAR') {
+      // Nothing was saved and the same scan would be refused again, so scan again. The PIN and the
+      // confirmation from Google still stand.
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text((e as ZiroException).message)));
+      setState(() {
+        _cap = null;
+        _error = null;
+        _step = _E.capture;
+      });
+      return true;
+    }
+    return false;
+  }
+
+  /// Right after the scan: sends it and checks it's clear and not already someone else's.
+  Future<void> _check() async {
+    setState(() {
+      _step = _E.checking;
+      _error = null;
+    });
+    try {
+      await _sendScan();
+      if (!mounted) return;
+      setState(() => _step = _E.limits);
+    } catch (e) {
+      if (!mounted) return;
+      if (_routeScanError(e)) return;
+      setState(() => _error = ziroErrorText(e));
+    }
+  }
+
   Future<void> _save() async {
-    final cap = _cap!, start = _start!, limits = _limits!;
+    final limits = _limits!;
     // The transaction was sent but hadn't finished the last time: send the same one again. Going
     // through the set-up again from here could open a second account.
     final finish = _finish;
@@ -756,17 +892,11 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
       if (finish != null) {
         await finish();
       } else {
-        final palms = ziroPalmsPayload(cap);
-        final receipt = await widget.svc.sendRecord(start, {
-          'model_version': cap.modelVersion,
-          'palms': ?palms,
-          'crops': [for (final p in cap.palms) if (p.crops.isNotEmpty) {'hand': p.hand.name, 'crops': p.crops}],
-          'geometry': cap.geometry,
-          'face': cap.face,
-          'pin': _pin,
-          'diag': ziroEnrolDiag(cap, torch: _capLit),
-        });
-        _pin = null;
+        final kept = _receipt, at = _receiptAt;
+        final fresh = kept != null && at != null && DateTime.now().difference(at) <= _kReceiptFresh;
+        // Normally the receipt from the scan check. After a long pause on the limits screen, the
+        // scan goes again (the PIN and palms were kept for this).
+        final receipt = fresh ? kept : await _sendScan();
         final tx = await widget.svc.api.enrollPrepare(receipt: receipt, limits: limits);
         final e = await widget.svc.expectation();
         await widget.svc.signAndSubmit(
@@ -782,24 +912,17 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
           ),
         );
       }
+      _pin = null;
+      _receipt = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ZendID is on')));
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       if (e is ZiroPendingSubmit) _finish = e.retry;
-      if (e is ZiroException && e.code == 'SCAN_UNCLEAR') {
-        // Nothing was saved. The same scan would be refused again, so scan again (the PIN is
-        // asked again after it; the confirmation from Google still stands).
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-        setState(() {
-          _cap = null;
-          _pin = null;
-          _error = null;
-          _step = _E.capture;
-        });
-        return;
-      }
+      // A receipt core or the enclave no longer accepts: the next try sends the scan again.
+      if (e is ApiException && e.errorCode == 'BAD_RECEIPT') _receipt = null;
+      if (_routeScanError(e)) return;
       setState(() {
         _error = ziroErrorText(e);
         _step = _E.limits;
@@ -838,6 +961,14 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
             onChanged: (v) => setState(() => _face = v),
           ),
           if (_error != null) Text(_error!, style: TextStyle(color: zt.destructive)),
+          if (_needsBadge)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => pushZendSlide(context, const HumanVerificationScreen()),
+                child: const Text('Do the selfie check'),
+              ),
+            ),
           const SizedBox(height: 16),
           PrimaryButton(
             label: 'Confirm it\'s you and continue',
@@ -846,16 +977,6 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
             onPressed: _agree ? _begin : null,
           ),
         ]);
-      case _E.capture:
-        body = PalmCaptureView(
-          svc: widget.svc,
-          face: _face,
-          onCaptured: (c, lit) => setState(() {
-            _cap = c;
-            _capLit = lit;
-            _step = _E.pin;
-          }),
-        );
       case _E.pin:
       case _E.confirmPin:
         body = Column(children: [
@@ -866,6 +987,64 @@ class _PalmPayEnrollScreenState extends State<PalmPayEnrollScreen> {
           if (_error != null) ...[const SizedBox(height: 8), Text(_error!, style: TextStyle(color: zt.destructive))],
           const Spacer(),
           ZiroPinPad(key: ValueKey(_step), shuffle: false, onComplete: _step == _E.pin ? _firstPin : _secondPin),
+        ]);
+      case _E.capture:
+        body = PalmCaptureView(
+          svc: widget.svc,
+          face: _face,
+          onCaptured: (c, lit) {
+            _cap = c;
+            _capLit = lit;
+            unawaited(_check());
+          },
+        );
+      case _E.checking:
+        body = Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_error == null) ...[
+            const Center(child: ZendLoader()),
+            const SizedBox(height: 20),
+            Text('Checking your palms…',
+                textAlign: TextAlign.center, style: TextStyle(color: zt.textPrimary, fontSize: 20, fontWeight: FontWeight.w600)),
+          ] else ...[
+            Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: zt.destructive, fontSize: 16)),
+            const SizedBox(height: 20),
+            // The scan and the PIN are kept, so this doesn't ask for either again.
+            PrimaryButton(label: ZiroCopy.tryAgain, onPressed: _check),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => setState(() {
+                _cap = null;
+                _error = null;
+                _step = _E.capture;
+              }),
+              child: const Text('Scan again'),
+            ),
+          ],
+        ]);
+      case _E.duplicate:
+        body = Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(ZiroCopy.duplicatePalmTitle,
+              textAlign: TextAlign.center, style: TextStyle(color: zt.textPrimary, fontSize: 22, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          Text(ZiroCopy.duplicatePalmHelp,
+              textAlign: TextAlign.center, style: TextStyle(color: zt.textSecondary, fontSize: 15, height: 1.5)),
+          const SizedBox(height: 24),
+          PrimaryButton(
+            label: 'Contact support',
+            onPressed: () => pushZendSlide(context, const ContactSupportScreen()),
+          ),
+          const SizedBox(height: 8),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
+        ]);
+      case _E.restart:
+        body = Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('That took too long',
+              textAlign: TextAlign.center, style: TextStyle(color: zt.textPrimary, fontSize: 22, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          Text('For your safety, set-up has to finish within 15 minutes. Nothing was saved. Start again and it will be quick.',
+              textAlign: TextAlign.center, style: TextStyle(color: zt.textSecondary, fontSize: 15, height: 1.5)),
+          const SizedBox(height: 24),
+          PrimaryButton(label: 'Start again', onPressed: _startOver),
         ]);
       case _E.limits:
       case _E.saving:

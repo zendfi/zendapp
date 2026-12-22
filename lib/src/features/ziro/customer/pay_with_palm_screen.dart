@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
 import '../../../core/zend_state.dart';
+import '../../../models/api_exceptions.dart' show ApiException;
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
 import '../../../navigation/zend_routes.dart';
@@ -41,6 +42,8 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
   String _guide = ZiroCopy.onePalm;
   String _message = '';
   bool _rescan = false;
+  /// The person hasn't set up ZendID yet: the failed screen offers to do it, then come back here.
+  bool _needsSetUp = false;
   double _progress = 0;
   /// The hand finder is loaded; the last guide code; the palm was read.
   bool _ready = false;
@@ -100,13 +103,18 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
     }
   }
 
-  void _fail(String msg, {bool rescan = false}) {
+  /// Core says `NOT_ENROLLED` for someone with no ZendID (or one still being set up).
+  static bool _notSetUp(Object e) =>
+      (e is ApiException && e.errorCode == 'NOT_ENROLLED') || (e is ZiroException && e.code == 'NOT_ENROLLED');
+
+  void _fail(String msg, {bool rescan = false, bool setUp = false}) {
     _torch.off().ignore();
     _s.vision.stopCapture().ignore();
     if (!mounted) return;
     setState(() {
       _message = msg;
       _rescan = rescan;
+      _needsSetUp = setUp;
       _step = _S.failed;
     });
   }
@@ -122,8 +130,14 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
       _start = ZiroSelfStart(await _s.api.selfStart(widget.chargeId, _device!.deviceId));
       await _openCamera();
     } catch (e) {
-      _fail(ziroErrorText(e));
+      _notSetUp(e) ? _fail("You haven't set up ZendID yet. It takes a few minutes, then you can pay this.", setUp: true) : _fail(ziroErrorText(e));
     }
+  }
+
+  /// Set up, then back to this payment, ready to pay.
+  Future<void> _setUp() async {
+    await pushZendSlide(context, const ZendIdScreen());
+    if (mounted) setState(() => _step = _S.ready);
   }
 
   Future<void> _openCamera() async {
@@ -333,7 +347,9 @@ class _PayWithPalmScreenState extends State<PayWithPalmScreen> {
           const Spacer(),
           Text(_message.isEmpty ? ZiroCopy.failed : _message, style: t(20), textAlign: TextAlign.center),
           const Spacer(),
-          if (_rescan)
+          if (_needsSetUp)
+            PrimaryButton(label: 'Set up ZendID', onPressed: _setUp)
+          else if (_rescan)
             PrimaryButton(
               label: 'Scan your palms again',
               onPressed: () => pushZendSlide(context, const ZendIdScreen()),

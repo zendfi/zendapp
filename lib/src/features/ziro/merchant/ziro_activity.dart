@@ -80,7 +80,12 @@ class _ZiroActivityScreenState extends State<ZiroActivityScreen> {
     try {
       await widget.svc.api.removeDevice(d.id);
       final mine = await widget.svc.savedDevice();
-      if (mine?.deviceId == d.id) await widget.svc.forgetThisPhone();
+      if (mine?.deviceId == d.id) {
+        // This phone is no longer a till: go back, and the home shows its set-up again.
+        await widget.svc.forgetThisPhone();
+        if (mounted) Navigator.of(context).pop(true);
+        return;
+      }
       _load();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ziroErrorText(e))));

@@ -7,6 +7,9 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../models/api_exceptions.dart' show ApiException;
 
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
@@ -103,11 +106,11 @@ class _ZiroHomeState extends State<ZiroHome> {
     } else if (_config?.enabled != true) {
       body = const ZendErrorState(title: "Ziro isn't available yet", subtitle: 'Check back soon.');
     } else if (_merchant == null || !_merchant!.active) {
-      body = _Onboarding(svc: _svc, config: _config!, merchant: _merchant, onDone: _load);
+      body = _Onboarding(svc: _svc, config: _config!, merchant: _merchant, onDone: _load, standalone: widget.onSignOut != null);
     } else if (_device == null) {
       body = _PhoneSetup(svc: _svc, merchantId: _merchant!.id, replaces: _replaces, onDone: _load);
     } else {
-      return ZiroTill(svc: _svc, merchant: _merchant!, device: _device!, config: _config!, onSignOut: widget.onSignOut);
+      return ZiroTill(svc: _svc, merchant: _merchant!, device: _device!, config: _config!, onSignOut: widget.onSignOut, onDeviceLost: _deviceLost);
     }
     return Scaffold(
       backgroundColor: zt.bgPrimary,
@@ -129,17 +132,30 @@ class _ZiroHomeState extends State<ZiroHome> {
     );
   }
 
-  void _openActivity() => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc, merchant: _merchant!)),
-      );
+  Future<void> _openActivity() async {
+    final removed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc, merchant: _merchant!)),
+    );
+    if (removed == true) await _deviceLost();
+  }
+
+  /// The server no longer takes this phone as a till (removed from the list, or refused): forget
+  /// the saved registration and show the phone set-up. Otherwise it stayed on the till, failing.
+  Future<void> _deviceLost() async {
+    await _svc.forgetThisPhone();
+    if (mounted) await _load();
+  }
 }
 
 class _Onboarding extends StatefulWidget {
-  const _Onboarding({required this.svc, required this.config, required this.merchant, required this.onDone});
+  const _Onboarding({required this.svc, required this.config, required this.merchant, required this.onDone, this.standalone = false});
   final ZiroService svc;
   final ZiroConfig config;
   final ZiroMerchant? merchant;
   final VoidCallback onDone;
+
+  /// The Ziro merchant app, which has no real-person check of its own (the Zend app does).
+  final bool standalone;
 
   @override
   State<_Onboarding> createState() => _OnboardingState();
@@ -153,6 +169,11 @@ class _OnboardingState extends State<_Onboarding> {
   bool _campusesLoaded = false;
   bool _busy = false;
   String? _error;
+  /// Selling needs the real-person check, which is done in the Zend app, not here.
+  bool _needsBadge = false;
+
+  /// With no campuses listed there is nothing to choose, so it isn't asked.
+  bool get _campusOptional => _campusesLoaded && _campuses.isEmpty;
 
   static const _categories = ['Food and drink', 'Shop', 'Books and print', 'Services', 'Transport', 'Other'];
 
@@ -180,16 +201,22 @@ class _OnboardingState extends State<_Onboarding> {
   }
 
   Future<void> _submit() async {
-    if (_name.text.trim().isEmpty || _campus == null) return;
+    if (_name.text.trim().isEmpty || (_campus == null && !_campusOptional)) return;
     setState(() {
       _busy = true;
       _error = null;
+      _needsBadge = false;
     });
     try {
-      await widget.svc.api.registerMerchant(businessName: _name.text.trim(), category: _category, campusId: _campus!);
+      await widget.svc.api.registerMerchant(businessName: _name.text.trim(), category: _category, campusId: _campus);
       widget.onDone();
     } catch (e) {
-      if (mounted) setState(() => _error = ziroErrorText(e));
+      if (mounted) {
+        setState(() {
+          _error = ziroErrorText(e);
+          _needsBadge = e is ApiException && e.errorCode == 'HUMAN_BADGE_REQUIRED';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -234,12 +261,9 @@ class _OnboardingState extends State<_Onboarding> {
           onChanged: (v) => setState(() => _category = v ?? _category),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        if (!_campusOptional) DropdownButtonFormField<String>(
           initialValue: _campus,
-          decoration: InputDecoration(
-            labelText: 'Campus',
-            helperText: _campusesLoaded && _campuses.isEmpty ? "Ziro isn't open on any campus yet. Check back soon." : null,
-          ),
+          decoration: const InputDecoration(labelText: 'Campus'),
           hint: Text(_campusesLoaded ? 'Choose your campus' : 'Loading…'),
           items: [for (final c in _campuses) DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))],
           isExpanded: true,
@@ -248,12 +272,29 @@ class _OnboardingState extends State<_Onboarding> {
         if (_error != null) ...[
           const SizedBox(height: 12),
           Text(_error!, style: TextStyle(color: zt.destructive)),
+          if (_needsBadge) ...[
+            const SizedBox(height: 4),
+            Text(
+              widget.standalone
+                  ? "It takes a minute: open Zend, go to Settings, then ZendID, and tap \"You're a real person\". Then come back here."
+                  : "It takes a minute: go to Settings, then ZendID, and tap \"You're a real person\".",
+              style: TextStyle(color: zt.textSecondary, fontSize: 14),
+            ),
+            if (widget.standalone)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => launchUrl(Uri.parse('https://app.usezend.app'), mode: LaunchMode.externalApplication),
+                  child: const Text('Open Zend'),
+                ),
+              ),
+          ],
         ],
         const SizedBox(height: 24),
         PrimaryButton(
           label: 'Start selling',
           isLoading: _busy,
-          onPressed: _name.text.trim().isEmpty || _campus == null || _busy ? null : _submit,
+          onPressed: _name.text.trim().isEmpty || (_campus == null && !_campusOptional) || _busy ? null : _submit,
         ),
       ],
     );

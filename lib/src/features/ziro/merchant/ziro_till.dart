@@ -14,9 +14,11 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:ziro_vision/ziro_vision.dart';
 
-import '../../../core/zend_format.dart' show DisplayCurrency;
+import '../../../core/zend_format.dart' show CurrencyStyle, DisplayCurrency;
+import '../../../models/api_exceptions.dart' show ApiException;
 import '../../../design/zend_primitives.dart';
 import '../../../design/zend_tokens.dart';
+import '../shared/ziro_api.dart' show ziroNoAnswer;
 import '../shared/ziro_bytes.dart';
 import '../shared/ziro_camera.dart';
 import '../shared/ziro_copy.dart';
@@ -35,7 +37,7 @@ enum _Step { amount, starting, palm, checking, pin, settling, paid, notFound, fa
 enum _Tab { palm, phone }
 
 class ZiroTill extends StatefulWidget {
-  const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config, this.onSignOut});
+  const ZiroTill({super.key, required this.svc, required this.merchant, required this.device, required this.config, this.onSignOut, this.onDeviceLost});
   final ZiroService svc;
   final ZiroMerchant merchant;
   final ZiroDeviceRecord device;
@@ -43,6 +45,10 @@ class ZiroTill extends StatefulWidget {
 
   /// Set in the Ziro merchant app: adds "Sign out" to the menu.
   final VoidCallback? onSignOut;
+
+  /// This phone is no longer one of the business's tills (removed elsewhere, or refused): the home
+  /// forgets it and shows the phone set-up again.
+  final VoidCallback? onDeviceLost;
 
   @override
   State<ZiroTill> createState() => _ZiroTillState();
@@ -77,6 +83,10 @@ class _ZiroTillState extends State<ZiroTill> {
   /// Polls the charge while it's open: the customer may pay from their own phone instead.
   Timer? _poll;
   bool _customerPaying = false;
+  /// The last charge may have been paid: its outcome couldn't be confirmed (see [_confirmSettled]).
+  bool _unconfirmed = false;
+  /// The server no longer accepts this phone as a till.
+  bool _deviceLost = false;
 
   String get _currency => DisplayCurrency.isNaira ? 'NGN' : 'USD';
   ZiroService get _svc => widget.svc;
@@ -121,10 +131,11 @@ class _ZiroTillState extends State<ZiroTill> {
     });
   }
 
-  String get _amountShown {
-    final symbol = _currency == 'NGN' ? '₦' : r'$';
-    return '$symbol${_amount.isEmpty ? '0' : _amount}';
-  }
+  /// What the amount is typed in. Core takes Naira or dollars, so someone whose Zend shows
+  /// another currency types dollars here, and this says so.
+  String get _entryNote => _currency == 'USD' && DisplayCurrency.active ? 'Amount in US dollars' : '';
+
+  String get _amountShown => '${CurrencyStyle.prefixOf(_currency)}${_amount.isEmpty ? '0' : _amount}';
 
   // ===================== charge =====================
 
@@ -142,7 +153,7 @@ class _ZiroTillState extends State<ZiroTill> {
       _watchPhonePayment(charge.chargeId);
       await _startCapture();
     } catch (e) {
-      _fail(ziroErrorText(e));
+      _failFrom(e);
     }
   }
 
@@ -239,7 +250,7 @@ class _ZiroTillState extends State<ZiroTill> {
         await _startCapture();
       }
     } catch (e) {
-      _fail(ziroErrorText(e));
+      _failFrom(e);
     } finally {
       if (mounted) setState(() => _tabSwitching = false);
     }
@@ -255,7 +266,7 @@ class _ZiroTillState extends State<ZiroTill> {
       await ZiroCameraPrefs.save(ZiroCameraUse.till, _facing);
       await _startCapture();
     } catch (e) {
-      _fail(ziroErrorText(e));
+      _failFrom(e);
     } finally {
       if (mounted) setState(() => _switching = false);
     }
@@ -305,7 +316,7 @@ class _ZiroTillState extends State<ZiroTill> {
       final r = await scan;
       await _handle(r);
     } catch (e) {
-      _fail(ziroErrorText(e));
+      _failFrom(e);
     }
   }
 
@@ -343,7 +354,7 @@ class _ZiroTillState extends State<ZiroTill> {
       if (r is ZiroPinWrong) setState(() => _step = _Step.pin);
       await _handle(r);
     } catch (e) {
-      _fail(ziroErrorText(e));
+      _failFrom(e);
     }
   }
 
@@ -360,10 +371,51 @@ class _ZiroTillState extends State<ZiroTill> {
       final cap = _lastCapture;
       if (s.contribute && cap != null) _contribute(_charge!.chargeId, cap).ignore();
     } catch (e) {
-      _fail(ziroErrorText(e));
+      // No answer, or a server fault: the payment may have gone through with only the answer
+      // lost. Ask the charge itself before telling the cashier it failed, so a retry can't
+      // charge the customer twice.
+      if (ziroNoAnswer(e) || (e is ApiException && e.statusCode >= 500)) {
+        await _confirmSettled(_charge!.chargeId, e);
+      } else {
+        _failFrom(e);
+      }
     } finally {
       WakelockPlus.disable().ignore();
     }
+  }
+
+  /// After a settle that got no clear answer: polls the charge for up to 30 seconds.
+  Future<void> _confirmSettled(String chargeId, Object cause) async {
+    final until = DateTime.now().add(const Duration(seconds: 30));
+    while (mounted && DateTime.now().isBefore(until)) {
+      try {
+        final r = await _svc.api.chargeStatus(chargeId);
+        final status = r['status'] as String?;
+        if (status == 'paid') {
+          if (widget.merchant.haptics) HapticFeedback.mediumImpact();
+          if (widget.merchant.sound) SystemSound.play(SystemSoundType.click);
+          if (mounted) {
+            setState(() {
+              _settled = ZiroSettled(r);
+              _step = _Step.paid;
+            });
+          }
+          return;
+        }
+        // Not taken at all: the money didn't move, and trying again is safe.
+        if (status == 'open' || status == 'cancelled' || status == 'expired') {
+          _failFrom(cause);
+          return;
+        }
+      } catch (_) {
+        // Still no answer; keep asking until the time is up.
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    if (!mounted) return;
+    // Couldn't tell. Keep the amount and say where to look, rather than offering a fresh charge.
+    _unconfirmed = true;
+    _fail(ZiroCopy.unconfirmed);
   }
 
   /// "Help improve palm pay": the customer opted in, so this payment's palm images go to their
@@ -410,6 +462,13 @@ class _ZiroTillState extends State<ZiroTill> {
     }
   }
 
+  /// A failure from a call: this phone no longer being a till gets its own screen.
+  void _failFrom(Object e) {
+    final lost = (e is ApiException && e.errorCode == 'DEVICE') || (e is ZiroException && e.code == 'DEVICE');
+    if (lost) _deviceLost = true;
+    _fail(lost ? ZiroCopy.deviceLost : ziroErrorText(e));
+  }
+
   void _fail(String msg) {
     _torch.off().ignore();
     _svc.vision.stopCapture().ignore();
@@ -433,12 +492,22 @@ class _ZiroTillState extends State<ZiroTill> {
     _reset();
   }
 
-  void _reset() {
+  /// Back to the amount screen. After a failure the amount stays, and the old charge is cancelled
+  /// (unless its outcome is unknown: then it is left alone for the cashier to check).
+  void _retryFailed() {
+    final c = _charge;
+    if (c != null && !_unconfirmed) _svc.api.cancelCharge(c.chargeId).ignore();
+    _reset(keepAmount: true);
+  }
+
+  void _reset({bool keepAmount = false}) {
     _poll?.cancel();
     _customerPaying = false;
+    _unconfirmed = false;
+    _deviceLost = false;
     setState(() {
       _step = _Step.amount;
-      _amount = '';
+      if (!keepAmount) _amount = '';
       _charge = null;
       _challenge = null;
       _pinAsk = null;
@@ -466,9 +535,13 @@ class _ZiroTillState extends State<ZiroTill> {
               actions: [
                 IconButton(
                   icon: const Icon(Icons.receipt_long),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc, merchant: widget.merchant)),
-                  ),
+                  onPressed: () async {
+                    // Pops with true when this phone was removed from the list there.
+                    final removed = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(builder: (_) => ZiroActivityScreen(svc: _svc, merchant: widget.merchant)),
+                    );
+                    if (removed == true) widget.onDeviceLost?.call();
+                  },
                 ),
                 if (widget.onSignOut != null) ZiroSignOutMenu(onSignOut: widget.onSignOut!),
               ],
@@ -486,6 +559,7 @@ class _ZiroTillState extends State<ZiroTill> {
         children: [
           const Spacer(),
           Text(_amountShown, style: TextStyle(color: zt.textPrimary, fontSize: 56, fontWeight: FontWeight.w700)),
+          if (_entryNote.isNotEmpty) Text(_entryNote, style: TextStyle(color: zt.textSecondary, fontSize: 15)),
           const Spacer(),
           GridView.count(
             crossAxisCount: 3,
@@ -663,7 +737,15 @@ class _ZiroTillState extends State<ZiroTill> {
         middle = Column(mainAxisSize: MainAxisSize.min, children: [
           Text(ZiroCopy.notFound, style: white.copyWith(fontSize: 24, fontWeight: FontWeight.w600)),
           const SizedBox(height: 24),
-          PrimaryButton(label: ZiroCopy.tryAgain, onPressed: _charge_),
+          PrimaryButton(
+            label: ZiroCopy.tryAgain,
+            onPressed: () {
+              // A new charge for the same amount: the old one must not stay open.
+              final old = _charge;
+              if (old != null) _svc.api.cancelCharge(old.chargeId).ignore();
+              _charge_();
+            },
+          ),
           const SizedBox(height: 12),
           OutlinedButton(
             onPressed: () {
@@ -679,7 +761,10 @@ class _ZiroTillState extends State<ZiroTill> {
         middle = Column(mainAxisSize: MainAxisSize.min, children: [
           Text(_message.isEmpty ? ZiroCopy.failed : _message, style: white.copyWith(fontSize: 20), textAlign: TextAlign.center),
           const SizedBox(height: 24),
-          PrimaryButton(label: ZiroCopy.tryAgain, onPressed: _reset),
+          if (_deviceLost && widget.onDeviceLost != null)
+            PrimaryButton(label: 'Set up this phone again', onPressed: widget.onDeviceLost)
+          else
+            PrimaryButton(label: _unconfirmed ? 'Back' : ZiroCopy.tryAgain, onPressed: _retryFailed),
         ]);
       default:
         middle = const SizedBox();
