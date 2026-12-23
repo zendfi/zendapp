@@ -317,10 +317,13 @@ class _ZendIdScreenState extends State<ZendIdScreen> {
         children: [
           ZendSettingsToggle(
             icon: PhosphorIconsRegular.handPalm,
-            label: s.isOn ? 'ZendID is on' : 'ZendID is paused',
-            subtitle: s.isOn ? 'Shops can take payments with your palm, within your limits.' : ZiroCopy.paused,
+            label: s.isOn ? 'ZendID is on' : (s.pausedReason == 'admin' ? 'ZendID is on hold' : 'ZendID is paused'),
+            subtitle: s.isOn
+                ? 'Shops can take payments with your palm, within your limits.'
+                : (s.pausedReason == 'admin' ? ZiroCopy.onHold : ZiroCopy.paused),
             value: s.isOn,
-            onChanged: _busy ? null : (on) => _pause(!on),
+            // Zend staff lift a hold; the switch can't.
+            onChanged: _busy || s.pausedReason == 'admin' ? null : (on) => _pause(!on),
           ),
         ],
       ),

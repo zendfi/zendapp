@@ -20,6 +20,7 @@ abstract final class ZiroCopy {
   static const notEnough = 'Not enough in your Zend for this.';
   static const paused = 'ZendID is paused. Turn it back on in your Zend app.';
   static const unconfirmed = "We couldn't confirm this payment. Check Payments before charging again.";
+  static const onHold = "ZendID is on hold while we look into something. Contact support and we'll help.";
   static const deviceLost = 'This phone needs to be set up again to take payments.';
   static const unavailable = "ZendID isn't available right now. Try again soon.";
   static const notReady = "ZendID isn't ready yet. Try again in a moment.";
