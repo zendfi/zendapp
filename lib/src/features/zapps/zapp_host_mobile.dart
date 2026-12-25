@@ -171,6 +171,9 @@ class ZAppWebPill extends StatelessWidget {
   final VoidCallback onMenu;
   final VoidCallback onClose;
 
+  // A Positioned child, always. A plain zero-size child in a Stack makes the whole Stack zero
+  // size when its other children are Positioned.fill, and the app disappears: a blank screen.
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) =>
+      const Positioned(left: 0, top: 0, child: SizedBox.shrink());
 }
