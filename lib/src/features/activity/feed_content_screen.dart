@@ -5,6 +5,7 @@ import 'dart:async';
 import '../../core/zend_selector.dart';
 import '../../core/zend_state.dart';
 import '../../design/skeleton_loader.dart';
+import '../../design/feed_reaction_row.dart';
 import '../../design/zend_avatar.dart';
 import '../../design/zend_verified_badge.dart';
 import '../../design/zend_primitives.dart';
@@ -462,15 +463,11 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
                               onOpenWallet: widget.onOpenWallet,
                             ),
                           if (_showAppCards)
-                            for (final c in _appCards)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: ZendSpacing.betweenCards,
-                                ),
-                                child: ZAppFeedCard(
-                                  key: ValueKey(c['id']),
-                                  card: c,
-                                ),
+                            for (final (i, c) in _appCards.indexed)
+                              ZAppFeedCard(
+                                key: ValueKey(c['id']),
+                                card: c,
+                                divider: i > 0,
                               ),
                           SizedBox(
                             height: 320,
@@ -538,42 +535,33 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
                                   i == 0 ||
                                   formatDayGroup(items[i - 1].at) != day;
                               final edge = item.edge;
-                              // Activity rows sit on the page separated by
-                              // hairlines; ZApp cards keep their card and gap.
-                              final prevIsRow =
-                                  i > 0 && items[i - 1].edge != null;
-                              final Widget card = Padding(
-                                padding: EdgeInsets.only(
-                                  top: edge != null || !prevIsRow
-                                      ? 0
-                                      : ZendSpacing.betweenCards,
-                                  bottom: edge != null
-                                      ? 0
-                                      : ZendSpacing.betweenCards,
-                                ),
-                                // Each card owns an async reaction fetch
-                                // that repaints it independently of its
-                                // neighbours, so a boundary here stops one
-                                // card's count arriving from repainting the
-                                // whole visible list.
-                                child: RepaintBoundary(
-                                  child: edge != null
-                                      ? _FeedActivityCard(
-                                          key: ValueKey(edge.edgeId),
-                                          edge: edge,
-                                          // Passed down rather than read from
-                                          // the model inside the card.
-                                          selfInitial: _selfInitial,
-                                          selfAvatarUrl: _selfAvatarUrl,
-                                          onTap: () => _openActivity(edge),
-                                          divider: !showDay && prevIsRow,
-                                        )
-                                      : ZAppFeedCard(
-                                          key: ValueKey(item.card!['id']),
-                                          card: item.card!,
-                                        ),
-                                ),
-                              );
+                              // Every item is a row on the page, payment or ZApp card,
+                              // separated by a hairline. The first row under a day
+                              // header has none.
+                              final Widget card =
+                                  // Each card owns an async reaction fetch
+                                  // that repaints it independently of its
+                                  // neighbours, so a boundary here stops one
+                                  // card's count arriving from repainting the
+                                  // whole visible list.
+                                  RepaintBoundary(
+                                    child: edge != null
+                                        ? _FeedActivityCard(
+                                            key: ValueKey(edge.edgeId),
+                                            edge: edge,
+                                            // Passed down rather than read from
+                                            // the model inside the card.
+                                            selfInitial: _selfInitial,
+                                            selfAvatarUrl: _selfAvatarUrl,
+                                            onTap: () => _openActivity(edge),
+                                            divider: !showDay,
+                                          )
+                                        : ZAppFeedCard(
+                                            key: ValueKey(item.card!['id']),
+                                            card: item.card!,
+                                            divider: !showDay,
+                                          ),
+                                  );
                               if (!showDay) return card;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -975,7 +963,6 @@ class _FeedActivityCardState extends State<_FeedActivityCard> {
     final isVibe = isVibeEdge(edge);
     final isPoolContrib = edge.edgeKind == ActivityEdgeKind.poolContribution;
     final emojiNote = isEmojiNote(edge.note) ? edge.note!.trim() : null;
-    final totalReactions = _reactions.fold<int>(0, (sum, r) => sum + r.count);
 
     // People carry their own colour (see ZendTint): names in the person's
     // tint, notes in a bubble of it. The card itself stays neutral.
@@ -1211,74 +1198,11 @@ class _FeedActivityCardState extends State<_FeedActivityCard> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        // One reaction system: the same emoji set as the Activity
-                        // sheet, shown as counts. Tapping opens the sheet to react.
-                        if (totalReactions == 0)
-                          Icon(
-                            PhosphorIconsRegular.smileyWink,
-                            size: 16,
-                            color: zt.textSecondary,
-                            semanticLabel: 'No reactions yet',
-                          )
-                        else
-                          for (final r in _reactions.take(3))
-                            Padding(
-                              padding: const EdgeInsets.only(right: 10),
-                              // Emoji set as text with its count, no chip
-                              // (zend-site's `.feed-reactions`). Yours reads in
-                              // ink, everyone else's in the faint grey.
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: r.emoji,
-                                      style: ZendTextStyles.emoji.copyWith(
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    TextSpan(text: ' ${r.count}'),
-                                  ],
-                                ),
-                                style: ZendTextStyles.tabularNumeric.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: r.reactedByMe
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: r.reactedByMe
-                                      ? zt.textPrimary
-                                      : zt.faint,
-                                ),
-                              ),
-                            ),
-                        // Comment indicator, mirroring the reaction one: filled with
-                        // the accent when there is something to read, outlined and
-                        // muted when there is not. Shown even at zero so the row
-                        // advertises that commenting is possible — the same reason
-                        // the heart is always present.
-                        const SizedBox(width: 14),
-                        Icon(
-                          edge.commentCount > 0
-                              ? PhosphorIconsFill.chatCircle
-                              : PhosphorIconsRegular.chatCircle,
-                          size: 15,
-                          color: edge.commentCount > 0
-                              ? zt.accent
-                              : zt.textSecondary,
-                        ),
-                        if (edge.commentCount > 0) ...[
-                          const SizedBox(width: 4),
-                          Text(
-                            '${edge.commentCount}',
-                            style: ZendTextStyles.tabularNumeric.copyWith(
-                              fontSize: 12,
-                              color: zt.textSecondary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ],
+                    // One reaction system: the same emoji set as the Activity
+                    // sheet, shown as counts. Tapping opens the sheet to react.
+                    FeedReactionRow(
+                      reactions: _reactions,
+                      commentCount: edge.commentCount,
                     ),
                   ],
                 ),

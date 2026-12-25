@@ -21,7 +21,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../design/zend_modal.dart';
 import '../../core/zend_format.dart';
 import '../../services/appkit_service.dart';
-import '../zapps/zapp_card.dart';
+import '../zapps/zapp_feed_card.dart';
 import '../../models/handle_label.dart';
 import '../../design/zend_note.dart';
 
@@ -1753,11 +1753,8 @@ class _AppCardsSection extends StatelessWidget {
               ),
             ),
           ),
-          for (final c in cards)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ZAppCard(key: ValueKey(c['id']), card: c),
-            ),
+          for (final (i, c) in cards.indexed)
+            ZAppFeedCard(key: ValueKey(c['id']), card: c, divider: i > 0),
         ],
       ),
     );

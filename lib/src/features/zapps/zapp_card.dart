@@ -12,7 +12,12 @@ import 'zapp_sheet.dart';
 /// The app supplies only text, emoji, media and buttons; status comes from
 /// the live interaction. Unknown templates fall back to a plain card.
 class ZAppCard extends StatefulWidget {
-  const ZAppCard({super.key, required this.card, this.inBubble = false});
+  const ZAppCard({
+    super.key,
+    required this.card,
+    this.inBubble = false,
+    this.inFeed = false,
+  });
 
   /// `{app: slug|{slug,name}, app_name?, template, slots, interaction_id}`
   final Map<String, dynamic> card;
@@ -20,6 +25,10 @@ class ZAppCard extends StatefulWidget {
   /// Drawn inside a DM bubble: the bubble supplies the surface, so the
   /// card drops its own box and tightens up.
   final bool inBubble;
+
+  /// Drawn as the body of a feed row ([ZAppFeedCard]): no box, no app line (the row's headline
+  /// already names the app), and the same type as a payment's note.
+  final bool inFeed;
 
   @override
   State<ZAppCard> createState() => _ZAppCardState();
@@ -109,7 +118,12 @@ class _ZAppCardState extends State<ZAppCard> {
     final zt = ZendTheme.of(context);
     final template = widget.card['template'] as String?;
     final slots = Map<String, dynamic>.from(widget.card['slots'] as Map? ?? {});
-    final known = const {'result', 'invite', 'status', 'post'}.contains(template);
+    final known = const {
+      'result',
+      'invite',
+      'status',
+      'post',
+    }.contains(template);
     TextStyle s(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
         TextStyle(
           fontFamily: 'Geist',
@@ -124,7 +138,9 @@ class _ZAppCardState extends State<ZAppCard> {
               .toList()
         : <Map<String, dynamic>>[];
     final finished = _state == 'resolved' || _state == 'expired';
-    final bubble = widget.inBubble;
+    final feed = widget.inFeed;
+    // A feed row supplies its own surface, as a bubble does, so both drop the card's box.
+    final bubble = widget.inBubble || feed;
     return Container(
       constraints: bubble ? null : const BoxConstraints(maxWidth: 320),
       padding: bubble ? EdgeInsets.zero : const EdgeInsets.all(14),
@@ -139,33 +155,34 @@ class _ZAppCardState extends State<ZAppCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // A bot's post has no app behind it, so there is no app line.
-          if (template != 'post')
-          Row(
-            children: [
-              Icon(
-                PhosphorIconsRegular.squaresFour,
-                size: 13,
-                color: zt.textSecondary,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  _appName,
-                  style: s(11, w: FontWeight.w600, c: zt.textSecondary),
+          // A bot's post has no app behind it, so there is no app line. In a feed row the
+          // headline already says which app, so the line is dropped there too.
+          if (template != 'post' && !feed)
+            Row(
+              children: [
+                Icon(
+                  PhosphorIconsRegular.squaresFour,
+                  size: 13,
+                  color: zt.textSecondary,
                 ),
-              ),
-              if (_state != null && template != 'result')
-                Text(_stateLabel(_state!), style: s(11, c: zt.textSecondary)),
-            ],
-          ),
-          if (template != 'post') SizedBox(height: bubble ? 4 : 8),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    _appName,
+                    style: s(11, w: FontWeight.w600, c: zt.textSecondary),
+                  ),
+                ),
+                if (_state != null && template != 'result')
+                  Text(_stateLabel(_state!), style: s(11, c: zt.textSecondary)),
+              ],
+            ),
+          if (template != 'post' && !feed) SizedBox(height: bubble ? 4 : 8),
           if (known && slots['media'] is String) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Image.network(
                 slots['media'] as String,
-                height: bubble ? 110 : 140,
+                height: feed ? 160 : (bubble ? 110 : 140),
                 width: double.infinity,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -177,7 +194,17 @@ class _ZAppCardState extends State<ZAppCard> {
             known
                 ? [slots['emoji'], slots['title']].whereType<String>().join(' ')
                 : 'Open in Zend to see this',
-            style: s(bubble ? 14.5 : 15, w: FontWeight.w600),
+            // In a feed row the title is the moment, set like a payment's note.
+            style: feed
+                ? TextStyle(
+                    fontFamily: 'Geist',
+                    fontSize: 17,
+                    height: 1.35,
+                    letterSpacing: -0.17,
+                    fontWeight: FontWeight.w500,
+                    color: zt.textPrimary,
+                  )
+                : s(bubble ? 14.5 : 15, w: FontWeight.w600),
             maxLines: bubble ? 3 : null,
             overflow: bubble ? TextOverflow.ellipsis : null,
           ),
@@ -185,8 +212,16 @@ class _ZAppCardState extends State<ZAppCard> {
             const SizedBox(height: 2),
             Text(
               slots['subtitle'] as String,
-              style: s(13, c: zt.textSecondary),
+              style: s(feed ? 14 : 13, c: zt.textSecondary),
             ),
+          ],
+          // In a feed row the app line is gone, so the live state shows as a quiet caption.
+          if (feed &&
+              template != 'post' &&
+              _state != null &&
+              template != 'result') ...[
+            const SizedBox(height: 4),
+            Text(_stateLabel(_state!), style: s(12, c: zt.faint)),
           ],
           // Set only by Zend's server after its own check (R9). Never shown
           // as a warning when missing: no badge just means nothing to show.
