@@ -14,7 +14,9 @@ import '../../design/zend_tokens.dart';
 import '../../models/api_exceptions.dart';
 import '../../services/appkit_service.dart';
 import '../deeplink/deep_link_handler.dart';
+import '../../services/web_embed.dart';
 import 'zapp_bridge.dart';
+import 'zapp_brand.dart';
 import 'zapp_live.dart';
 import 'zapp_host_mobile.dart'
     if (dart.library.js_interop) 'zapp_host_web.dart';
@@ -56,8 +58,8 @@ Future<void> openZAppLink(BuildContext context, DeepLinkPayload p) async {
   }
 }
 
-/// Opens a ZApp full screen, like a screen of Zend itself. On mobile there is no
-/// URL, header or browser chrome; on web the address bar shows
+/// Opens a ZApp full screen, like a screen of Zend itself. There is no header on either: a small
+/// pill in the corner folds away after a few seconds. On the web the address bar shows
 /// `app.usezend.app/apps/<slug>`. Returns whatever the app passes to `close`.
 /// [path] defaults to the app's entry; [query] adds launch params to it.
 Future<Object?> openZApp(
@@ -165,6 +167,11 @@ class _ZAppScreenState extends State<_ZAppScreen> {
   void _close([Object? result]) {
     if (_closing) return;
     _closing = true;
+    // Opened at its own address (<slug>.z.usezend.app): closing means going back to Zend itself.
+    if (runningInZendFrame()) {
+      leaveZendFrame();
+      return;
+    }
     Navigator.of(context).pop(result);
   }
 
@@ -307,7 +314,11 @@ class _ZAppScreenState extends State<_ZAppScreen> {
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
     final app = _app;
-    final bg = _background ?? zt.bgPrimary;
+    final brand = ZAppBrand.from(app?.brandColor);
+    // Until the app itself is on screen, the screens Zend draws wear the app's colour.
+    final bg = (brand != null && (_session == null || !_ready))
+        ? brand.color
+        : (_background ?? zt.bgPrimary);
     final dark = bg.computeLuminance() < 0.45;
     final overlay =
         (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -342,23 +353,24 @@ class _ZAppScreenState extends State<_ZAppScreen> {
         ),
       );
       body = kIsWeb
-          ? Column(
+          // The whole window is the app. Zend's controls are a small pill of page elements above
+          // the iframe (clicks never reach a Flutter widget drawn over it); see ZAppWebPill.
+          ? Stack(
               children: [
-                _WebBar(app: app, onMenu: _menu, onClose: _close),
-                Expanded(
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: host),
-                      if (!_ready) Positioned.fill(child: _Splash(app: app)),
-                    ],
-                  ),
+                Positioned.fill(child: host),
+                if (!_ready) Positioned.fill(child: _Splash(app: app, brand: brand)),
+                ZAppWebPill(
+                  name: app.name,
+                  iconUrl: app.iconUrl,
+                  onMenu: _menu,
+                  onClose: _close,
                 ),
               ],
             )
           : Stack(
               children: [
                 Positioned.fill(child: SafeArea(bottom: false, child: host)),
-                if (!_ready) Positioned.fill(child: _Splash(app: app)),
+                if (!_ready) Positioned.fill(child: _Splash(app: app, brand: brand)),
                 _ExitPill(app: app, onClose: () => _close(), onMenu: _menu),
               ],
             );
@@ -381,13 +393,16 @@ class _ZAppScreenState extends State<_ZAppScreen> {
 
   Widget _consent(BuildContext context, ZAppDescriptor app) {
     final zt = ZendTheme.of(context);
+    final brand = ZAppBrand.from(app.brandColor);
+    final fg = brand?.on ?? zt.textPrimary;
+    final fgSoft = brand?.onSoft ?? zt.textSecondary;
     final model = ZendScope.of(context);
     TextStyle s(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
         TextStyle(
           fontFamily: 'Geist',
           fontSize: size,
           fontWeight: w,
-          color: c ?? zt.textPrimary,
+          color: c ?? fg,
         );
     return SafeArea(
       child: ListView(
@@ -396,7 +411,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: Icon(PhosphorIconsRegular.x, color: zt.textSecondary),
+              icon: Icon(PhosphorIconsRegular.x, color: fgSoft),
               onPressed: _close,
             ),
           ),
@@ -412,14 +427,14 @@ class _ZAppScreenState extends State<_ZAppScreen> {
             Text(
               'By ${app.developerName}',
               textAlign: TextAlign.center,
-              style: s(13, c: zt.textSecondary),
+              style: s(13, c: fgSoft),
             ),
           if (app.trustLabel != null) ...[
             const SizedBox(height: 6),
             Text(
               app.trustLabel!,
               textAlign: TextAlign.center,
-              style: s(12, c: zt.textSecondary),
+              style: s(12, c: fgSoft),
             ),
           ],
           if (app.resultsLine != null) ...[
@@ -427,7 +442,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
             Text(
               app.resultsLine!,
               textAlign: TextAlign.center,
-              style: s(12, c: zt.textSecondary),
+              style: s(12, c: fgSoft),
             ),
           ],
           const SizedBox(height: 28),
@@ -440,7 +455,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
           Text(
             '${app.name} will see your name, username and photo.',
             textAlign: TextAlign.center,
-            style: s(14, c: zt.textSecondary),
+            style: s(14, c: fgSoft),
           ),
           if (app.botHandle != null) ...[
             const SizedBox(height: 6),
@@ -448,7 +463,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
               '@${app.botHandle}, its automated account, can message you about '
               'what you do in ${app.name}.',
               textAlign: TextAlign.center,
-              style: s(14, c: zt.textSecondary),
+              style: s(14, c: fgSoft),
             ),
           ],
           const SizedBox(height: 12),
@@ -463,7 +478,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
               title: Text('Post to your feed and chats', style: s(15)),
               subtitle: Text(
                 'Only when you do something in the app',
-                style: s(12, c: zt.textSecondary),
+                style: s(12, c: fgSoft),
               ),
               value: _allowPosting,
               onChanged: (v) => setState(() {
@@ -476,7 +491,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
               title: Text('Share results with your friends', style: s(15)),
               subtitle: Text(
                 'Friends you chat with can see what it posts to your feed',
-                style: s(12, c: zt.textSecondary),
+                style: s(12, c: fgSoft),
               ),
               value: _shareWithFriends,
               onChanged: (v) => setState(() => _shareWithFriends = v),
@@ -485,17 +500,19 @@ class _ZAppScreenState extends State<_ZAppScreen> {
           Text(
             'You can change this anytime in Settings → Connected apps.',
             textAlign: TextAlign.center,
-            style: s(12, c: zt.textSecondary),
+            style: s(12, c: fgSoft),
           ),
           const SizedBox(height: 24),
           PrimaryButton(
             label: 'Continue',
             isLoading: _consenting,
+            backgroundColor: brand?.on,
+            foregroundColor: brand?.color,
             onPressed: _consenting ? null : _connect,
           ),
           TextButton(
             onPressed: _close,
-            child: Text('Not now', style: s(14, c: zt.textSecondary)),
+            child: Text('Not now', style: s(14, c: fgSoft)),
           ),
         ],
       ),
@@ -539,13 +556,16 @@ class _AppIcon extends StatelessWidget {
 
 /// Native launch screen while the app loads: its icon and name, nothing else.
 class _Splash extends StatelessWidget {
-  const _Splash({required this.app});
+  const _Splash({required this.app, this.brand});
   final ZAppDescriptor? app;
+  final ZAppBrand? brand;
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
+    final fg = brand?.on ?? zt.textPrimary;
+    final fgSoft = brand?.onSoft ?? zt.textSecondary;
     return ColoredBox(
-      color: zt.bgPrimary,
+      color: brand?.color ?? zt.bgPrimary,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -559,7 +579,7 @@ class _Splash extends StatelessWidget {
                   fontFamily: 'Geist',
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
-                  color: zt.textPrimary,
+                  color: fg,
                 ),
               ),
               if (app!.trustLabel != null) ...[
@@ -569,7 +589,7 @@ class _Splash extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'Geist',
                     fontSize: 12,
-                    color: zt.textSecondary,
+                    color: fgSoft,
                   ),
                 ),
               ],
@@ -578,10 +598,7 @@ class _Splash extends StatelessWidget {
             SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: zt.textSecondary,
-              ),
+              child: CircularProgressIndicator(strokeWidth: 2, color: fgSoft),
             ),
           ],
         ),
@@ -589,7 +606,6 @@ class _Splash extends StatelessWidget {
     );
   }
 }
-
 class _Message extends StatelessWidget {
   const _Message({required this.text, required this.onClose});
   final String text;
@@ -733,77 +749,6 @@ class _ExitPillState extends State<_ExitPill> {
           );
         }),
         child: pill,
-      ),
-    );
-  }
-}
-
-/// Web: a slim Zend bar above the app, so it reads as a page inside Zend.
-class _WebBar extends StatelessWidget {
-  const _WebBar({
-    required this.app,
-    required this.onMenu,
-    required this.onClose,
-  });
-  final ZAppDescriptor app;
-  final VoidCallback onMenu;
-  final VoidCallback onClose;
-  @override
-  Widget build(BuildContext context) {
-    final zt = ZendTheme.of(context);
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        color: zt.bgPrimary,
-        border: Border(bottom: BorderSide(color: zt.border)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Back to Zend',
-            icon: Icon(PhosphorIconsRegular.arrowLeft, color: zt.textPrimary),
-            onPressed: onClose,
-          ),
-          Image.asset(
-            'assets/icons/zend-icon-navbar.png',
-            width: 16,
-            height: 16,
-            color: zt.textSecondary,
-          ),
-          const SizedBox(width: 10),
-          _AppIcon(app: app, size: 22),
-          const SizedBox(width: 8),
-          Text(
-            app.name,
-            style: TextStyle(
-              fontFamily: 'Geist',
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: zt.textPrimary,
-            ),
-          ),
-          if (app.trustLabel != null) ...[
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                app.trustLabel!,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Geist',
-                  fontSize: 12,
-                  color: zt.textSecondary,
-                ),
-              ),
-            ),
-          ],
-          const Spacer(),
-          IconButton(
-            tooltip: 'More',
-            icon: Icon(PhosphorIconsRegular.dotsThree, color: zt.textSecondary),
-            onPressed: onMenu,
-          ),
-        ],
       ),
     );
   }

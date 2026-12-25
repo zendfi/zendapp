@@ -157,6 +157,18 @@ export default async function handler(request) {
     if (v) headers.set(h, v);
   }
 
+  // `<slug>.z.usezend.app` shows this page in a frame (see zend-z). Only that kind of address may
+  // frame it, and only for an app link opened with `?embed=1`; everything else stays unframeable.
+  if (kind === 'app' && url.searchParams.get('embed') === '1') {
+    const csp = headers.get('content-security-policy');
+    if (csp) {
+      headers.set(
+        'content-security-policy',
+        csp.replace("frame-ancestors 'none'", 'frame-ancestors https://*.z.usezend.app'),
+      );
+    }
+    headers.delete('x-frame-options');
+  }
   const validId =
     (kind === 'give' && /^0x[0-9a-fA-F]{1,64}$/.test(id)) ||
     (kind === 'ask' && /^zl_[a-z0-9]{4,32}$/.test(id)) ||

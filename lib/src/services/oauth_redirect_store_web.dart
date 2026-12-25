@@ -3,6 +3,8 @@ import 'dart:js_interop_unsafe';
 
 import 'package:web/web.dart' as web;
 
+import 'web_embed_web.dart';
+
 import 'oauth_redirect_store.dart';
 
 // Keys shared with web/auth.js. Change them together.
@@ -17,6 +19,8 @@ class OAuthRedirectStore {
   /// `display-mode: standalone` covers Android and current iOS; the
   /// non-standard `navigator.standalone` covers older iOS.
   static bool get isInstalledWebApp {
+    // Inside a ZApp's own address Zend is in a frame, and Google won't load in one: use the popup.
+    if (runningInZendFrame()) return false;
     if (web.window.matchMedia('(display-mode: standalone)').matches) {
       return true;
     }

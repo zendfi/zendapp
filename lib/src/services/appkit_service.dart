@@ -11,6 +11,12 @@ class ZAppDescriptor {
   String? get iconUrl => raw['icon_url'] as String?;
   bool get reviewed => raw['reviewed'] == true;
 
+  /// The app's own colour (`#rrggbb`) from its manifest, when it has one.
+  String? get brandColor => raw['brand_color'] as String?;
+
+  /// True when the app allows Zend's frame, so it can open at `<slug>.z.usezend.app`.
+  bool get standalone => raw['standalone'] == true;
+
   /// "Made by Tunde. Not checked by Zend." for unreviewed apps; null when reviewed.
   String? get trustLabel => raw['trust_label'] as String?;
 

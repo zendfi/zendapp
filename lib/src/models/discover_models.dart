@@ -37,6 +37,7 @@ class StoreCard {
     this.peopleLabel = 'New',
     this.results,
     this.preview,
+    this.brandColor,
     this.friendsUsing = 0,
     this.connected = false,
   });
@@ -57,6 +58,9 @@ class StoreCard {
 
   /// 480 px preview of the first screenshot.
   final String? preview;
+
+  /// The app's own colour (`#rrggbb`), when its manifest sets one.
+  final String? brandColor;
   final int friendsUsing;
   final bool connected;
 
@@ -78,6 +82,7 @@ class StoreCard {
     peopleLabel: _str(j['people_label']) ?? 'New',
     results: _str(j['results']),
     preview: _str(j['preview']),
+    brandColor: _str(j['brand_color']),
     friendsUsing: (j['friends_using'] as num?)?.toInt() ?? 0,
     connected: j['connected'] == true,
   );
@@ -289,6 +294,7 @@ class StoreDetail {
     this.moreFromDeveloper = const [],
     this.similar = const [],
     this.shareUrl = '',
+    this.standalone = false,
   });
 
   final StoreCard card;
@@ -301,6 +307,9 @@ class StoreDetail {
   final List<StoreCard> moreFromDeveloper;
   final List<StoreCard> similar;
   final String shareUrl;
+
+  /// Opens at `<slug>.z.usezend.app` (the app allows Zend's frame).
+  final bool standalone;
 
   factory StoreDetail.fromJson(Map<String, dynamic> j) {
     final wn = j['whats_new'];
@@ -339,6 +348,7 @@ class StoreDetail {
       moreFromDeveloper: _list(j['more_from_developer'], StoreCard.fromJson),
       similar: _list(j['similar'], StoreCard.fromJson),
       shareUrl: j['share_url'] as String? ?? '',
+      standalone: j['standalone'] == true,
     );
   }
 }

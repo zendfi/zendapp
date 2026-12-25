@@ -7,6 +7,8 @@ import '../deeplink/deep_link_handler.dart' show DeepLinkPayload;
 import '../links/cash_widgets.dart' show showCashCodeEntrySheet;
 import '../links/my_links_screen.dart' show zlinkServiceOf;
 import '../links/zlink_sheets.dart';
+import '../../models/discover_models.dart' show StoreDetail;
+import '../zapps/zapp_brand.dart';
 import '../zapps/zapp_welcome_line.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -66,6 +68,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _busy = false;
   String? _error;
 
+  /// The app being opened, when someone followed a link to a ZApp. While it loads (a moment) the
+  /// screen stays blank rather than flashing Zend's own headline first.
+  StoreDetail? _zapp;
+  bool _zappPending = PendingZlink.peek?.zappSlug != null;
+
+  Future<void> _loadZApp() async {
+    if (!_zappPending) return;
+    final d = await loadPendingZAppPreview(context);
+    if (!mounted) return;
+    setState(() {
+      _zapp = d;
+      _zappPending = false;
+    });
+  }
+
   /// A zkLogin session minted before the user taps, so the OAuth popup opens
   /// with the tap's user activation still intact.
   ///
@@ -90,6 +107,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadZApp());
     // ZendScope.read rather than .of: .of throws from initState, which
     // zend_scope_read_test.dart pins down explicitly.
     if (!kIsWeb) return;
@@ -371,8 +389,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       letterSpacing: -44 * 0.055,
       color: zt.textPrimary,
     );
+    final zapp = _zapp;
+    final brand = ZAppBrand.from(zapp?.card.brandColor);
+    final zappMode = zapp != null || _zappPending;
     return Scaffold(
-      backgroundColor: zt.bgPrimary,
+      backgroundColor: (zapp != null ? brand?.color : null) ?? zt.bgPrimary,
       body: SafeArea(
         // A Stack — not a single Column with Spacers — so the title block
         // and the button block size and position completely
@@ -391,45 +412,52 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Brand moment: the Z mark, slowly sweeping.
-                      // zend-site's hero: a Zend note that lands somewhere new
-                      // every few seconds, in that person's money. Falls back
-                      // to the Z mark where the screen is too short for it.
-                      const ZendRise(child: _LandingNote()),
-                      const SizedBox(height: 28),
-                      // zend-site's hero: a firm line, then a light one with
-                      // the signal underline drawn under it.
-                      ZendRise(
-                        delay: const Duration(milliseconds: 80),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text('Cash that works', style: title),
-                        ),
-                      ),
-                      ZendRise(
-                        delay: const Duration(milliseconds: 200),
-                        child: ZendSwooshText(
-                          'anywhere.',
-                          style: title.copyWith(fontWeight: FontWeight.w300),
-                          delay: const Duration(milliseconds: 900),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      ZendRise(
-                        delay: const Duration(milliseconds: 320),
-                        child: Text(
-                          'Social, borderless and as easy as a text.',
-                          style: TextStyle(
-                            fontFamily: 'Geist',
-                            fontSize: 18,
-                            color: zt.textSecondary,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    ],
+                    children: zappMode
+                        ? [
+                            if (zapp != null)
+                              ZAppEntryHero(app: zapp, brand: brand),
+                          ]
+                        : [
+                            // Brand moment: the Z mark, slowly sweeping.
+                            // zend-site's hero: a Zend note that lands somewhere new
+                            // every few seconds, in that person's money. Falls back
+                            // to the Z mark where the screen is too short for it.
+                            const ZendRise(child: _LandingNote()),
+                            const SizedBox(height: 28),
+                            // zend-site's hero: a firm line, then a light one with
+                            // the signal underline drawn under it.
+                            ZendRise(
+                              delay: const Duration(milliseconds: 80),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text('Cash that works', style: title),
+                              ),
+                            ),
+                            ZendRise(
+                              delay: const Duration(milliseconds: 200),
+                              child: ZendSwooshText(
+                                'anywhere.',
+                                style: title.copyWith(
+                                  fontWeight: FontWeight.w300,
+                                ),
+                                delay: const Duration(milliseconds: 900),
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                            ZendRise(
+                              delay: const Duration(milliseconds: 320),
+                              child: Text(
+                                'Social, borderless and as easy as a text.',
+                                style: TextStyle(
+                                  fontFamily: 'Geist',
+                                  fontSize: 18,
+                                  color: zt.textSecondary,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ),
+                          ],
                   ),
                 ),
               ),
@@ -445,11 +473,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // "Tolu sent you ₦8,000" when opened from a Zlink.
-                      ZlinkWelcomeLine(key: ValueKey(_pendingVersion)),
-                      // "Sign in to open Owambe Rooms" when opened from an app link.
+                      if (!zappMode)
+                        ZlinkWelcomeLine(key: ValueKey(_pendingVersion)),
+                      // A Discover sign-in link gets its own line.
                       const ZAppWelcomeLine(),
                       PrimaryButton(
                         label: 'Continue with Google',
+                        backgroundColor: brand?.on,
+                        foregroundColor: brand?.color,
                         // Also busy while the pre-warm is in flight, so the
                         // common case is simply waiting a beat rather than
                         // tapping into the guard above.
@@ -469,20 +500,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         ),
                       ],
                       const SizedBox(height: 8),
+                      if (zappMode) BuiltOnZend(brand: brand),
                       // Someone was handed a cash code: it opens here, and
                       // lands in their balance once they're in.
-                      TextButton(
-                        onPressed: _busy ? null : _enterCashCode,
-                        child: Text(
-                          'Have a cash code?',
-                          style: TextStyle(
-                            fontFamily: 'Geist',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: zt.textPrimary,
+                      if (!zappMode)
+                        TextButton(
+                          onPressed: _busy ? null : _enterCashCode,
+                          child: Text(
+                            'Have a cash code?',
+                            style: TextStyle(
+                              fontFamily: 'Geist',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: zt.textPrimary,
+                            ),
                           ),
                         ),
-                      ),
                       const SizedBox(height: 12),
                     ],
                   ),

@@ -154,3 +154,23 @@ class _ZAppHostState extends State<ZAppHost> {
   @override
   Widget build(BuildContext context) => WebViewWidget(controller: _controller);
 }
+
+/// The web host draws Zend's controls as page elements above its iframe (`ZAppWebPill`). Phones
+/// have the `_ExitPill` in the screen itself, so this is never built; it exists so both hosts
+/// export the same names.
+class ZAppWebPill extends StatelessWidget {
+  const ZAppWebPill({
+    super.key,
+    required this.name,
+    required this.iconUrl,
+    required this.onMenu,
+    required this.onClose,
+  });
+  final String name;
+  final String? iconUrl;
+  final VoidCallback onMenu;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}

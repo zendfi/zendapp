@@ -7,7 +7,7 @@ import 'url_fragment_stub.dart'
     if (dart.library.js_interop) 'url_fragment_web.dart';
 
 /// Launch params Zend only sets itself; a link can't fake them.
-const zappReservedParams = {'interaction', 'start', 'from'};
+const zappReservedParams = {'interaction', 'start', 'from', 'embed'};
 
 final _zappParamKey = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
 
