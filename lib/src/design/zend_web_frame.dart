@@ -12,6 +12,7 @@ import '../features/notifications/notifications_screen.dart';
 import '../features/shell/zend_entry_sheet.dart';
 import '../navigation/zend_routes.dart';
 import '../navigation/zend_shell_controller.dart';
+import '../services/web_embed.dart';
 import 'web_safe_area.dart';
 import 'zend_tokens.dart';
 
@@ -99,7 +100,9 @@ class ZendWebFrame extends StatelessWidget {
     if (!kIsWeb) return child;
 
     final size = MediaQuery.sizeOf(context);
-    if (size.width < desktopBreakpoint) {
+    // At a ZApp's own address (<slug>.z.usezend.app) Zend is the app itself: full window, with
+    // none of the desktop page (the "Zend!" heading, the card, the sidebar) around it.
+    if (size.width < desktopBreakpoint || runningInZendFrame()) {
       return ZendWebLayout(
         desktop: false,
         wide: false,
