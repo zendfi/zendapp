@@ -649,29 +649,45 @@ class _FeedTopBar extends StatelessWidget {
                 color: zt.textPrimary,
               ),
             ),
-            const Spacer(),
-            Semantics(
-              button: true,
-              label: 'Balance, open wallet',
-              excludeSemantics: true,
-              child: ZendPressScale(
-                child: GestureDetector(
-                  onTap: onBalanceTap,
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: zt.bgCard,
-                      borderRadius: BorderRadius.circular(ZendRadii.pill),
-                    ),
-                    child: Text(
-                      balanceLabel,
-                      style: ZendTextStyles.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: zt.textPrimary,
+            // The pill is as tall as its text, not the bar (an `alignment` on a Container
+            // makes it fill the Row's height). A long balance shrinks to fit instead of
+            // pushing the row into an overflow.
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Semantics(
+                  button: true,
+                  label: 'Balance, open wallet',
+                  excludeSemantics: true,
+                  child: ZendPressScale(
+                    child: GestureDetector(
+                      onTap: onBalanceTap,
+                      behavior: HitTestBehavior.opaque,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: zt.bgCard,
+                          borderRadius: BorderRadius.circular(ZendRadii.pill),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              balanceLabel,
+                              maxLines: 1,
+                              style: ZendTextStyles.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: zt.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
