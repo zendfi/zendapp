@@ -23,9 +23,11 @@ import '../profile/profile_screen.dart';
 import '../dm/dm_list_screen.dart';
 import '../dm/dm_thread_screen.dart';
 import '../../navigation/zend_routes.dart';
+import '../send/qr_scanner_screen.dart';
 import 'feed_screen.dart';
 import 'people_screen.dart';
 import 'wallet_sheet.dart';
+import 'zend_fab.dart';
 import 'zend_entry_sheet.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../zapps/discover_screen.dart';
@@ -621,29 +623,33 @@ class _ZendShellState extends State<ZendShell> {
           ],
         ), // close RepaintBoundary
       ),
-      // Zend — the primary action (spec §4) — floats over Feed and People
-      // only. Not present on Chats (Zend is reachable contextually from
-      // inside a conversation instead — spec §27) or You (not an action
-      // screen — spec §29's "this is me, manage me").
-      // Feed carries Zend as its primary button under the balance (design
-      // revamp), so the floating Z only remains on People.
-      // In web desktop mode the sidebar outside the app column (ZendWebFrame)
-      // carries the tabs and the Zend action, so the in-column copies are
-      // dropped rather than shown twice.
-      // People always; Feed only once the balance hero (which has its own
-      // Zend button) has scrolled away.
+      // Zend — the primary action (spec §4) — floats over Feed and People only. Not present on
+      // Chats (Zend is reachable contextually from inside a conversation instead — spec §27) or
+      // You (not an action screen — spec §29's "this is me, manage me").
+      // Tap opens Zend. Press and hold grows it into a pill with Scan beside it (see [ZendFab]),
+      // so the Feed needs no balance hero with buttons of its own.
+      // In web desktop mode the sidebar outside the app column (ZendWebFrame) carries the tabs
+      // and the Zend action, so the in-column copy is dropped rather than shown twice.
+      // Hidden while the keyboard is up so it never covers what is being typed.
       floatingActionButton: webDesktop
           ? null
-          : ValueListenableBuilder<bool>(
-              valueListenable: ZendShellController.feedHeroHidden,
-              builder: (context, heroHidden, _) {
-                final show = _tabIndex == 1 || (_tabIndex == 0 && heroHidden);
+          : Builder(
+              builder: (context) {
+                final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+                final show = _tabIndex <= 1 && !keyboardUp;
                 return AnimatedScale(
                   scale: show ? 1 : 0,
                   duration: ZendMotion.quick,
                   curve: ZendMotion.springSnappy,
-                  child: _ZendFab(
-                    onTap: show ? () => showZendEntrySheet(context) : () {},
+                  child: IgnorePointer(
+                    ignoring: !show,
+                    // Keyed on `show`, so an open pill closes when the button hides.
+                    child: ZendFab(
+                      key: ValueKey(show),
+                      onZend: () => showZendEntrySheet(context),
+                      onScan: () =>
+                          pushZendSlide(context, const QrScannerScreen()),
+                    ),
                   ),
                 );
               },
@@ -660,55 +666,10 @@ class _ZendShellState extends State<ZendShell> {
   }
 }
 
-/// The floating "Zend" action — the app's one verb (spec §4). A round
-/// button using the same Z mark as the old Send tab's icon, so the brand
-/// gesture carries over even though Send is no longer a destination of
-/// its own.
-class _ZendFab extends StatelessWidget {
-  const _ZendFab({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    // Ink by mode: soft black on the warm page, off-white on true black.
-    final zt = ZendTheme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: zt.accent,
-          shape: BoxShape.circle,
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 12,
-              offset: Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Center(
-          child: ColorFiltered(
-            colorFilter: ColorFilter.mode(zt.onAccent, BlendMode.srcIn),
-            child: Image.asset(
-              'assets/icons/zend-icon-navbar.png',
-              width: 26,
-              height: 26,
-              fit: BoxFit.contain,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Tab bar for Feed / People / Chats / You (spec §2). Every tab now follows
 /// the app's own light/dark theme uniformly — the old Send tab's permanent
 /// dark-brand-surface styling is gone, since no tab is "the Send tab"
-/// anymore (Zend moved to a floating action, see [_ZendFab]).
+/// anymore (Zend moved to a floating action, see [ZendFab]).
 class ZendBottomBar extends StatelessWidget {
   const ZendBottomBar({
     super.key,
@@ -2016,11 +1977,7 @@ class _EmptyDetail extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: 40,
-                color: zt.textSecondary,
-              ),
+              Icon(icon, size: 40, color: zt.textSecondary),
               const SizedBox(height: 16),
               Text(
                 title,

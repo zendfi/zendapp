@@ -142,6 +142,8 @@ class _ZAppFeedCardState extends State<ZAppFeedCard> {
                           ),
                           child: ZendAvatar(
                             radius: 12,
+                            // The app's own logo when it has one, else its first letter.
+                            photoUrl: app['icon_url'] as String?,
                             initials: appName.isEmpty
                                 ? '?'
                                 : appName[0].toUpperCase(),

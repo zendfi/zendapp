@@ -14,12 +14,9 @@ import '../../design/zend_tokens.dart';
 import '../../design/zend_money.dart';
 import '../../design/zend_motion_widgets.dart';
 import '../../services/zend_analytics.dart';
-import '../send/qr_scanner_screen.dart';
 import '../../models/activity_edge.dart';
 import '../../navigation/zend_routes.dart';
-import '../../navigation/zend_shell_controller.dart';
 import '../dm/dm_thread_screen.dart';
-import '../shell/zend_entry_sheet.dart';
 import '../../services/appkit_service.dart';
 import '../zapps/zapp_feed_card.dart';
 import 'activity_comment_sheet.dart';
@@ -65,13 +62,6 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
   final _searchFocus = FocusNode();
   final _listScrollController = ScrollController();
 
-  // Morph the full search bar into a compact pill once the list has
-  // scrolled past this offset — the bar starts fully formed (spec-styled
-  // like Chats' search bar) at rest, then collapses down to an icon
-  // alongside the balance as the user scrolls into the feed.
-  static const _collapseAbove = 180.0;
-  static const _expandBelow = 120.0;
-  bool _collapsed = false;
   bool _searchOpen = false;
 
   // ── Derived feed state, computed off the build path ────────────────────
@@ -127,7 +117,6 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
       _loadAppCards();
     });
     _searchController.addListener(_onQueryChanged);
-    _listScrollController.addListener(_onScroll);
   }
 
   @override
@@ -200,18 +189,6 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
     }).toList();
   }
 
-  void _onScroll() {
-    if (!_listScrollController.hasClients) return;
-    final offset = _listScrollController.offset;
-    // Hysteresis: collapse once the hero is mostly off-screen, expand only
-    // after scrolling clearly back, so hovering at the edge can't flicker.
-    final next = _collapsed ? offset > _expandBelow : offset > _collapseAbove;
-    if (next != _collapsed) {
-      setState(() => _collapsed = next);
-      ZendShellController.feedHeroHidden.value = next;
-    }
-  }
-
   void _toggleSearch() {
     setState(() => _searchOpen = !_searchOpen);
     if (_searchOpen) {
@@ -229,7 +206,6 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
     _searchController.removeListener(_onQueryChanged);
     _searchController.dispose();
     _searchFocus.dispose();
-    _listScrollController.removeListener(_onScroll);
     _listScrollController.dispose();
     super.dispose();
   }
@@ -406,14 +382,18 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
             // resize the list underneath it. The compact balance only fades
             // in once the hero (which scrolls with the feed) is gone.
             _FeedTopBar(
-              collapsed: _collapsed,
               searchOpen: _searchOpen,
               balanceLabel: model.balanceHidden
                   ? '•••'
                   : model.balanceKnown
                   ? _formatBalance(model.displayBalance)
                   : '—',
-              onOpenWallet: widget.onOpenWallet,
+              // A balance that failed to load says so by retrying when tapped, as
+              // the old hero did; otherwise the pill opens the wallet.
+              onBalanceTap:
+                  !model.balanceKnown && model.lastBalanceError != null
+                  ? () => model.fetchBalance()
+                  : widget.onOpenWallet,
               onToggleSearch: _toggleSearch,
             ),
             if (_searchOpen)
@@ -456,12 +436,6 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
                         children: [
-                          if (!_searchOpen)
-                            _BalanceHero(
-                              balance: model.displayBalance,
-                              hidden: model.balanceHidden,
-                              onOpenWallet: widget.onOpenWallet,
-                            ),
                           if (_showAppCards)
                             for (final (i, c) in _appCards.indexed)
                               ZAppFeedCard(
@@ -516,19 +490,8 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
                             controller: _listScrollController,
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                            // Slot 0 is the hero; it scrolls away naturally.
-                            itemCount: items.length + 1,
-                            itemBuilder: (context, slot) {
-                              if (slot == 0) {
-                                return _searchOpen
-                                    ? const SizedBox(height: 4)
-                                    : _BalanceHero(
-                                        balance: model.displayBalance,
-                                        hidden: model.balanceHidden,
-                                        onOpenWallet: widget.onOpenWallet,
-                                      );
-                              }
-                              final i = slot - 1;
+                            itemCount: items.length,
+                            itemBuilder: (context, i) {
                               final item = items[i];
                               final day = formatDayGroup(item.at);
                               final showDay =
@@ -654,133 +617,25 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
   }
 }
 
-/// The balance as the hero, with Zend and Scan beneath it. Lives inside
-/// the feed's scroll view so it scrolls away with the content.
-class _BalanceHero extends StatelessWidget {
-  const _BalanceHero({
-    required this.balance,
-    required this.hidden,
-    required this.onOpenWallet,
-  });
-
-  final double balance;
-  final bool hidden;
-  final VoidCallback onOpenWallet;
-
-  @override
-  Widget build(BuildContext context) {
-    final zt = ZendTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            label: 'Balance, open wallet',
-            child: GestureDetector(
-              onTap: onOpenWallet,
-              behavior: HitTestBehavior.opaque,
-              child: ZendGlow(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    children: [
-                      Text(
-                        'Balance',
-                        style: ZendTextStyles.caption.copyWith(
-                          color: zt.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Builder(
-                        builder: (context) {
-                          final m = ZendScope.of(context);
-                          if (m.balanceKnown) {
-                            return FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: ZendRollingAmount(balance, hidden: hidden),
-                            );
-                          }
-                          // Not read yet, or the read failed: say so instead of $0.00.
-                          final failed = m.lastBalanceError != null;
-                          return GestureDetector(
-                            onTap: failed ? m.fetchBalance : null,
-                            child: Column(
-                              children: [
-                                Text(
-                                  '—',
-                                  style: TextStyle(
-                                    fontFamily: 'Geist',
-                                    fontSize: 40,
-                                    fontWeight: FontWeight.w700,
-                                    color: zt.textSecondary,
-                                  ),
-                                ),
-                                if (failed)
-                                  Text(
-                                    "Couldn't load your balance. Tap to retry",
-                                    style: ZendTextStyles.caption.copyWith(
-                                      color: zt.textSecondary,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: PrimaryButton(
-                  label: 'Zend',
-                  onPressed: () => showZendEntrySheet(context),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlineActionButton(
-                  label: 'Scan',
-                  onPressed: () =>
-                      pushZendSlide(context, const QrScannerScreen()),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fixed 52px bar: brand, a compact balance that fades in once the hero has
-/// scrolled away, and search. Its size never changes.
+/// Fixed 52px bar: brand on the left; on the right the balance, then search. The balance is
+/// always here (there is no hero under it), and tapping it opens the wallet. Sending, requesting
+/// and scanning live on the floating Zend button.
 class _FeedTopBar extends StatelessWidget {
   const _FeedTopBar({
-    required this.collapsed,
     required this.searchOpen,
     required this.balanceLabel,
-    required this.onOpenWallet,
+    required this.onBalanceTap,
     required this.onToggleSearch,
   });
 
-  final bool collapsed;
   final bool searchOpen;
   final String balanceLabel;
-  final VoidCallback onOpenWallet;
+  final VoidCallback onBalanceTap;
   final VoidCallback onToggleSearch;
 
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
-    final showBalance = collapsed || searchOpen;
     return SizedBox(
       height: 52,
       child: Padding(
@@ -795,33 +650,28 @@ class _FeedTopBar extends StatelessWidget {
               ),
             ),
             const Spacer(),
-            IgnorePointer(
-              ignoring: !showBalance,
-              child: AnimatedOpacity(
-                opacity: showBalance ? 1 : 0,
-                duration: ZendMotion.quick,
-                child: AnimatedSlide(
-                  offset: showBalance ? Offset.zero : const Offset(0, 0.3),
-                  duration: ZendMotion.quick,
-                  curve: ZendMotion.springSnappy,
-                  child: GestureDetector(
-                    onTap: onOpenWallet,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: zt.bgCard,
-                        borderRadius: BorderRadius.circular(ZendRadii.pill),
-                      ),
-                      child: Text(
-                        balanceLabel,
-                        style: ZendTextStyles.body.copyWith(
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: zt.textPrimary,
-                        ),
+            Semantics(
+              button: true,
+              label: 'Balance, open wallet',
+              excludeSemantics: true,
+              child: ZendPressScale(
+                child: GestureDetector(
+                  onTap: onBalanceTap,
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: zt.bgCard,
+                      borderRadius: BorderRadius.circular(ZendRadii.pill),
+                    ),
+                    child: Text(
+                      balanceLabel,
+                      style: ZendTextStyles.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: zt.textPrimary,
                       ),
                     ),
                   ),
