@@ -187,7 +187,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     // reloads on return and initState above finishes the sign-in. A
     // same-window navigation needs no user activation, so a stale session
     // can simply be minted here.
-    if (kIsWeb && OAuthRedirectStore.isInstalledWebApp) {
+    // The same goes for a ZApp's own address on a phone: the popup would be another tab with the
+    // page behind it paused, so the whole window goes to Google and comes back to the ZApp.
+    if (kIsWeb && OAuthRedirectStore.signsInByRedirect) {
       try {
         final session = usable
             ? prepared
@@ -242,6 +244,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     try {
       final result = await attempt();
       if (!mounted) return;
+
+      // A sign-in that began at a ZApp's own address took the whole window to Google. The session
+      // is already stored, so go back there: its frame opens Zend signed in, and the ZApp opens.
+      final back = kIsWeb ? OAuthRedirectStore.takeReturnTo() : null;
+      if (back != null) {
+        OAuthRedirectStore.goBackTo(back);
+        return;
+      }
 
       // Prefer the Google profile name. Falling back to the handle would show a
       // placeholder user their own email address as their display name.

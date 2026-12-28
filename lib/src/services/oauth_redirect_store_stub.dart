@@ -6,6 +6,9 @@ class OAuthRedirectStore {
   const OAuthRedirectStore._();
 
   static bool get isInstalledWebApp => false;
+  static bool get signsInByRedirect => false;
+  static String? takeReturnTo() => null;
+  static void goBackTo(String url) {}
   static bool get hasReturn => false;
   static void park(String pending) =>
       throw UnsupportedError('Redirect sign-in is web only');
