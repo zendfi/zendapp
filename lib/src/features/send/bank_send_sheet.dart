@@ -156,7 +156,7 @@ class _BankSendSheetState extends State<BankSendSheet>
     _BankSendStage.intlAccounts => 0.72,
     _BankSendStage.ngnAccounts => 0.72,
     _BankSendStage.resolving => 0.45,
-    _BankSendStage.confirmation => 0.72,
+    _BankSendStage.confirmation => 0.76,
     _BankSendStage.pin => 0.72,
     _BankSendStage.processing => 0.45,
     _BankSendStage.success => 0.52,

@@ -482,3 +482,22 @@ class ZendKicker extends StatelessWidget {
     );
   }
 }
+
+/// Names the partner that moves the money, on screens where someone commits to
+/// a bank transfer. Zend doesn't provide deposits or withdrawals itself.
+class ZendPartnerNote extends StatelessWidget {
+  const ZendPartnerNote(this.partner, {super.key});
+
+  final String partner;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'Bank transfers by our partner $partner',
+    textAlign: TextAlign.center,
+    style: TextStyle(
+      fontFamily: 'Geist',
+      fontSize: 12,
+      color: ZendTheme.of(context).textSecondary,
+    ),
+  );
+}

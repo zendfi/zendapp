@@ -235,7 +235,7 @@ class _BridgeKycScreenState extends State<BridgeKycScreen> {
                             ),
                           const SizedBox(height: 16),
                           Text(
-                            'Verification is powered by Bridge. Your data is encrypted and never shared without your consent.',
+                            'Our partner Bridge runs verification and international bank transfers. Your data is encrypted and never shared without your consent.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: 'Geist',
@@ -480,7 +480,7 @@ class _InfoSection extends StatelessWidget {
           ),
         const SizedBox(height: 4),
         Text(
-          'Nigerian bank transfers (NGN) work without verification.',
+          'Naira bank transfers are handled by our partner Paj.',
           style: TextStyle(
             fontFamily: 'Geist',
             fontSize: 12,

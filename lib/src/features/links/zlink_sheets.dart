@@ -29,6 +29,8 @@ import 'cash_widgets.dart' show showCashCodeEntrySheet;
 import '../wallet/add_cash_sheet.dart' show showAddCashSheet;
 import 'my_links_screen.dart' show zlinkServiceOf;
 
+import '../profile/paj_kyc_screen.dart';
+
 part 'ask_pay_sheet.dart';
 
 /// Holds a Zlink opened before sign-in, so claiming happens right after the

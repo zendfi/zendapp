@@ -2121,6 +2121,26 @@ class ApiClient {
     }
   }
 
+  /// PAJ identity verification, required for bank transfers.
+  Future<Map<String, dynamic>> getPajKycStatus() async {
+    try {
+      final response = await _dio.get('/api/zend/paj/kyc/status');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw e.error ?? e;
+    }
+  }
+
+  /// Returns the status, plus a hosted verification `url` when one is needed.
+  Future<Map<String, dynamic>> startPajKyc() async {
+    try {
+      final response = await _dio.post('/api/zend/paj/kyc/start');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw e.error ?? e;
+    }
+  }
+
   Future<Map<String, dynamic>> startBridgeKyc() async {
     try {
       final response = await _dio.post('/api/zend/bridge/kyc/start');

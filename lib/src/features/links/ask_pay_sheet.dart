@@ -259,6 +259,11 @@ class _AskPaySheetState extends State<_AskPaySheet> {
       _startPolling(d['order_id'] as String);
     } catch (e) {
       if (!mounted) return;
+      if (e is ApiException && e.errorCode == 'PAJ_KYC_REQUIRED') {
+        final verified = await showPajKycScreen(context);
+        if (!mounted) return;
+        if (verified) return _prepareBank();
+      }
       final message = e is ApiException
           ? e.userMessage
           : "We couldn't get bank details. Try again.";
@@ -873,6 +878,8 @@ class _AskPaySheetState extends State<_AskPaySheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              const ZendPartnerNote('Paj'),
             ],
           ),
         ),

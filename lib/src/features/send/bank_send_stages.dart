@@ -813,6 +813,8 @@ class _ConfirmationStage extends StatelessWidget {
             ),
           ),
           const Spacer(),
+          ZendPartnerNote(rail.isIntl ? 'Bridge' : 'Paj'),
+          const SizedBox(height: 12),
           PrimaryButton(
             // Sui is gasless/zkLogin — no PIN to collect, so the button sends
             // directly. Solana co-signs with a local key and still gates on PIN.

@@ -32,6 +32,8 @@ class ApiException extends ZendException {
     'LINKS_AT_CAPACITY',
     'DAILY_LINK_LIMIT',
     'LINKS_PILOT_ONLY',
+    'PAJ_KYC_REQUIRED',
+    'KYC_UNAVAILABLE',
     'ZLINKS_DISABLED',
     'MEMO_TOO_LONG',
     'OWN_LINK',

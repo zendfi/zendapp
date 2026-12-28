@@ -12,6 +12,8 @@ import '../../core/zend_state.dart';
 import '../../design/zend_primitives.dart';
 import '../../design/zend_tokens.dart';
 import '../../models/add_cash_models.dart';
+import '../../models/api_exceptions.dart';
+import '../profile/paj_kyc_screen.dart';
 import '../../design/zend_modal.dart';
 
 /// Add Cash — funding a Zend balance from outside Zend.
@@ -191,6 +193,22 @@ class _AddCashSheetState extends State<AddCashSheet> {
         _preparing = false;
       });
       _goTo(_Stage.ngnInstructions);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _preparing = false;
+        _ngnError = switch (e.errorCode) {
+          'ABOVE_MAXIMUM' => e.userMessage,
+          'PAJ_KYC_REQUIRED' => 'Verify your identity to add money by bank.',
+          _ => "Couldn't get transfer details. Try again.",
+        };
+      });
+      if (e.errorCode != 'PAJ_KYC_REQUIRED') return;
+      FocusManager.instance.primaryFocus?.unfocus();
+      if (await showPajKycScreen(context) && mounted) {
+        setState(() => _ngnError = null);
+        await _prepareNgn();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -660,14 +678,7 @@ class _AddCashSheetState extends State<AddCashSheet> {
                 else if (_ngnError != null)
                   _InlineError(_ngnError!)
                 else
-                  Text(
-                    "You'll see the bank details next.",
-                    style: TextStyle(
-                      fontFamily: 'Geist',
-                      fontSize: 13,
-                      color: zt.textSecondary,
-                    ),
-                  ),
+                  const ZendPartnerNote('Paj'),
               ],
             ),
           ),
@@ -784,6 +795,8 @@ class _AddCashSheetState extends State<AddCashSheet> {
                     color: zt.textSecondary,
                   ),
                 ),
+                const SizedBox(height: 12),
+                const ZendPartnerNote('Paj'),
               ],
             ),
           ),
