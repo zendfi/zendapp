@@ -50,7 +50,9 @@ String? zendFrameReturnUrl() {
 void navigateZendFrameWindow(String url) {
   final top = web.window.top;
   if (top == null) return;
-  (top as JSObject).getProperty<JSObject>('location'.toJS).callMethod<JSAny?>('assign'.toJS, url.toJS);
+  // Setting `href` is one of the two things a page may do to another origin's `location`
+  // (`replace` is the other). Reading `assign` off it throws a SecurityError.
+  (top as JSObject).getProperty<JSObject>('location'.toJS).setProperty('href'.toJS, url.toJS);
 }
 
 /// Takes the whole window back to Zend, out of the frame.
