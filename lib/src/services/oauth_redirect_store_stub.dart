@@ -6,7 +6,11 @@ class OAuthRedirectStore {
   const OAuthRedirectStore._();
 
   static bool get isInstalledWebApp => false;
-  static bool get signsInByRedirect => false;
+  static bool get sendsWindowToSignIn => false;
+  static void sendWindowToSignIn() {}
+  static bool get frameSignInRequested => false;
+  static String? get frameSignInReturn => null;
+  static bool acceptFrameSignIn() => false;
   static String? takeReturnTo() => null;
   static void goBackTo(String url) {}
   static bool get hasReturn => false;

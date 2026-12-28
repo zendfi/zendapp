@@ -912,7 +912,18 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
     final returningFromGoogle =
         kIsWeb && !hasStoredSession && OAuthRedirectStore.hasReturn;
     if (kIsWeb && !returningFromGoogle) OAuthRedirectStore.discard();
-    if (returningFromGoogle) {
+
+    // A ZApp's own address on a phone sent the whole window here to sign in. Already signed in:
+    // there is nothing to do but go back. Otherwise WelcomeScreen starts the trip to Google.
+    final signInForFrame = kIsWeb && OAuthRedirectStore.frameSignInRequested;
+    if (signInForFrame && hasStoredSession) {
+      final back = OAuthRedirectStore.frameSignInReturn;
+      if (back != null) {
+        OAuthRedirectStore.goBackTo(back);
+        return;
+      }
+    }
+    if (returningFromGoogle || (signInForFrame && !hasStoredSession)) {
       await LanguageIntroScreen.markSeen();
       if (!mounted) return;
       _finishSplashAndNavigate(const WelcomeScreen());

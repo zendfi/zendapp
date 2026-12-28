@@ -111,6 +111,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     // ZendScope.read rather than .of: .of throws from initState, which
     // zend_scope_read_test.dart pins down explicitly.
     if (!kIsWeb) return;
+    // Opened to start a sign-in for a ZApp's own address (see oauth_redirect_store.dart): this
+    // page is not framed, so it can save the sign-in and go to Google itself.
+    if (OAuthRedirectStore.acceptFrameSignIn()) {
+      _busy = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_startRedirectSignIn());
+      });
+      return;
+    }
     // Back from Google in the installed app (see oauth_redirect_store.dart):
     // finish that sign-in instead of starting a new one. take() deletes the
     // parked key whether or not it is usable.
@@ -140,6 +149,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _prepared?.dispose();
     _prepared = null;
     super.dispose();
+  }
+
+  /// Mints a session and takes this window to Google, for a sign-in begun at a ZApp's own address.
+  /// A same-window move needs no tap, so nothing here depends on one.
+  Future<void> _startRedirectSignIn() async {
+    final model = ZendScope.read(context);
+    try {
+      final session = await model.zkLoginService.preparePublicSignIn();
+      await model.zkLoginService.redirectPublicSignIn(session);
+      // The page is unloading. Leave the button busy until it does.
+    } catch (error) {
+      debugPrint('Google sign-in redirect failed to start: $error');
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = "Couldn't sign you in. Please try again.";
+      });
+      unawaited(_prepareSession());
+    }
   }
 
   Future<void> _prepareSession() async {
@@ -187,9 +215,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     // reloads on return and initState above finishes the sign-in. A
     // same-window navigation needs no user activation, so a stale session
     // can simply be minted here.
-    // The same goes for a ZApp's own address on a phone: the popup would be another tab with the
-    // page behind it paused, so the whole window goes to Google and comes back to the ZApp.
-    if (kIsWeb && OAuthRedirectStore.signsInByRedirect) {
+    // A ZApp's own address on a phone: the popup would be another tab with the page behind it
+    // paused, and Google won't load in a frame. Send the whole window to Zend's own page, which
+    // starts the trip to Google and brings the person back here. Nothing may be awaited before
+    // this: the browser only lets a frame move the window while the tap is fresh.
+    if (kIsWeb && OAuthRedirectStore.sendsWindowToSignIn) {
+      prepared?.dispose();
+      OAuthRedirectStore.sendWindowToSignIn();
+      // The page is unloading. Leave the button busy until it does.
+      return;
+    }
+
+    if (kIsWeb && OAuthRedirectStore.isInstalledWebApp) {
       try {
         final session = usable
             ? prepared
