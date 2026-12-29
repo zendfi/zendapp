@@ -913,17 +913,22 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
         kIsWeb && !hasStoredSession && OAuthRedirectStore.hasReturn;
     if (kIsWeb && !returningFromGoogle) OAuthRedirectStore.discard();
 
-    // A ZApp's own address on a phone sent the whole window here to sign in. Already signed in:
-    // there is nothing to do but go back. Otherwise WelcomeScreen starts the trip to Google.
-    final signInForFrame = kIsWeb && OAuthRedirectStore.frameSignInRequested;
-    if (signInForFrame && hasStoredSession) {
-      final back = OAuthRedirectStore.frameSignInReturn;
+    // A ZApp's own address on a phone sent the whole window here to sign in (see
+    // oauth_redirect_store.dart). Two cases, and neither signs in on this page: the sign-in has to
+    // be created inside the frame, because the session is kept per page context (sessionStorage)
+    // and a session made here would be invisible to the frame it was made for.
+    //  * Coming back from Google with a ZApp to return to: hand the window back to it. The
+    //    callback stays in storage, and the frame's welcome screen finishes the sign-in.
+    //  * Just arrived with the request: WelcomeScreen starts the trip to Google.
+    if (kIsWeb && OAuthRedirectStore.hasReturn) {
+      final back = OAuthRedirectStore.takeReturnTo();
       if (back != null) {
         OAuthRedirectStore.goBackTo(back);
         return;
       }
     }
-    if (returningFromGoogle || (signInForFrame && !hasStoredSession)) {
+    final signInForFrame = kIsWeb && OAuthRedirectStore.frameSignInRequested;
+    if (returningFromGoogle || signInForFrame) {
       await LanguageIntroScreen.markSeen();
       if (!mounted) return;
       _finishSplashAndNavigate(const WelcomeScreen());

@@ -102,6 +102,8 @@ class OAuthRedirectStore {
   /// `https://<slug>.z.usezend.app/` address counts, so a stale or edited value can't send anyone
   /// elsewhere.
   static String? takeReturnTo() {
+    // Only Zend's own page returns anyone; a frame never sends its own window anywhere.
+    if (runningInZendFrame()) return null;
     final raw = _get(_returnKey);
     try {
       web.window.localStorage.removeItem(_returnKey);

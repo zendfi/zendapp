@@ -282,14 +282,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       final result = await attempt();
       if (!mounted) return;
 
-      // A sign-in that began at a ZApp's own address took the whole window to Google. The session
-      // is already stored, so go back there: its frame opens Zend signed in, and the ZApp opens.
-      final back = kIsWeb ? OAuthRedirectStore.takeReturnTo() : null;
-      if (back != null) {
-        OAuthRedirectStore.goBackTo(back);
-        return;
-      }
-
       // Prefer the Google profile name. Falling back to the handle would show a
       // placeholder user their own email address as their display name.
       final displayName = result.displayName.trim().isNotEmpty
