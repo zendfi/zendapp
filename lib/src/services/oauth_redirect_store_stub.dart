@@ -13,6 +13,8 @@ class OAuthRedirectStore {
   static bool acceptFrameSignIn() => false;
   static String? takeReturnTo() => null;
   static void goBackTo(String url) {}
+  static void trace(String line) {}
+  static String? get traceText => null;
   static bool get hasReturn => false;
   static void park(String pending) =>
       throw UnsupportedError('Redirect sign-in is web only');

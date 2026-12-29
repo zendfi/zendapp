@@ -26,6 +26,11 @@
   // its opener through the trip to Google, and it must not be mistaken for a popup. The popup
   // path never parks anything, and the app clears a stale one every time it starts.
   var parked = read('zend-oauth-pending') !== null;
+  try {
+    var t = (read('zend-oauth-trace') || '') + '\n' +
+      new Date().toISOString().substr(11, 8) + ' top auth.html parked=' + parked + ' opener=' + !!window.opener;
+    localStorage.setItem('zend-oauth-trace', t.split('\n').filter(Boolean).slice(-16).join('\n'));
+  } catch (e) {}
   if (parked) {
     localStorage.setItem('zend-oauth-callback', href);
     // replace(), so this URL (and the token in it) leaves the history.

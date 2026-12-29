@@ -13,6 +13,7 @@ const _callbackKey = 'zend-oauth-callback';
 // Written here only; web/auth.js never touches it.
 const _returnKey = 'zend-oauth-return';
 const _returnTtlMs = 15 * 60 * 1000;
+const _traceKey = 'zend-oauth-trace';
 const _requestParam = 'zsignin';
 const _returnParam = 'zreturn';
 final _returnHost = RegExp(r'^[a-z0-9][a-z0-9-]{0,29}[a-z0-9]\.z\.usezend\.app$');
@@ -40,12 +41,31 @@ class OAuthRedirectStore {
   /// as another tab and pauses the page behind it.
   static bool get sendsWindowToSignIn => runningInZendFrame() && touchFirstDevice();
 
+  /// A short, secret-free trail of where a redirect sign-in has been (page, step, yes/no). It is
+  /// always written, and shown on the welcome screen only when the address has `zdebug=1`, so a
+  /// failure on a phone can be read off the screen. Never put tokens or keys in it.
+  static void trace(String line) {
+    try {
+      final at = DateTime.now().toIso8601String().substring(11, 19);
+      final where = runningInZendFrame() ? 'frame' : 'top';
+      final lines = (_get(_traceKey) ?? '').split('\n').where((l) => l.isNotEmpty).toList()
+        ..add('$at $where $line');
+      final keep = lines.length > 16 ? lines.sublist(lines.length - 16) : lines;
+      web.window.localStorage.setItem(_traceKey, keep.join('\n'));
+    } catch (_) {}
+  }
+
+  /// The trail, only when this address asks for it.
+  static String? get traceText =>
+      Uri.base.queryParameters['zdebug'] == '1' ? _get(_traceKey) : null;
+
   /// True when auth.html has handed back a Google callback for us.
   static bool get hasReturn => _get(_callbackKey) != null;
 
   static void park(String pending) {
     web.window.localStorage.removeItem(_callbackKey);
     web.window.localStorage.setItem(_pendingKey, pending);
+    trace('parked sign-in');
   }
 
   /// Leaves the app for [url]. Same window, so no user activation is needed.
@@ -67,6 +87,7 @@ class OAuthRedirectStore {
     final query = Uri(
       queryParameters: {_requestParam: 'google', _returnParam: ?back},
     ).query;
+    trace('tap: sending window, return=${back != null}');
     navigateZendFrameWindow('${Uri.base.origin}/?$query');
   }
 
@@ -82,6 +103,7 @@ class OAuthRedirectStore {
   static bool acceptFrameSignIn() {
     if (!frameSignInRequested) return false;
     final back = frameSignInReturn;
+    trace('zsignin page, return=${back != null}');
     try {
       if (back == null) {
         web.window.localStorage.removeItem(_returnKey);
@@ -140,6 +162,7 @@ class OAuthRedirectStore {
   static OAuthRedirectReturn? take() {
     final pending = _get(_pendingKey);
     final callback = _get(_callbackKey);
+    trace('take: pending=${pending != null} callback=${callback != null}');
     discard();
     if (pending == null || callback == null) return null;
     return OAuthRedirectReturn(pending: pending, callback: callback);

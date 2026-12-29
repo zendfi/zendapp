@@ -920,8 +920,14 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
     //  * Coming back from Google with a ZApp to return to: hand the window back to it. The
     //    callback stays in storage, and the frame's welcome screen finishes the sign-in.
     //  * Just arrived with the request: WelcomeScreen starts the trip to Google.
+    if (kIsWeb) {
+      OAuthRedirectStore.trace(
+        'start: session=$hasStoredSession return=${OAuthRedirectStore.hasReturn} request=${OAuthRedirectStore.frameSignInRequested}',
+      );
+    }
     if (kIsWeb && OAuthRedirectStore.hasReturn) {
       final back = OAuthRedirectStore.takeReturnTo();
+      OAuthRedirectStore.trace('top: back to the app=${back != null}');
       if (back != null) {
         OAuthRedirectStore.goBackTo(back);
         return;

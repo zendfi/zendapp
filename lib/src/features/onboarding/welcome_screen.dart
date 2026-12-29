@@ -278,8 +278,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final model = ZendScope.of(context);
     final navigator = Navigator.of(context);
     if (mounted && !_busy) setState(() => _busy = true);
+    OAuthRedirectStore.trace('signIn: start');
     try {
       final result = await attempt();
+      OAuthRedirectStore.trace('signIn: ok');
       if (!mounted) return;
 
       // Prefer the Google profile name. Falling back to the handle would show a
@@ -338,16 +340,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (!navigator.mounted || !model.zendtagIsPlaceholder) return;
       await showZendtagPromptSheet(navigator.context);
     } on SuiOAuthException catch (e) {
+      OAuthRedirectStore.trace('signIn failed: SuiOAuthException');
       // Covers a cancelled or failed Google round-trip.
       if (!mounted) return;
       setState(() => _error = e.message);
     } on SuiZkLoginIdentityConflict catch (e) {
+      OAuthRedirectStore.trace('signIn failed: identity conflict');
       if (!mounted) return;
       setState(() => _error = e.message);
     } on ApiException catch (e) {
+      OAuthRedirectStore.trace('signIn failed: ApiException');
       if (!mounted) return;
       setState(() => _error = e.userMessage);
     } catch (error) {
+      OAuthRedirectStore.trace('signIn failed: ${error.runtimeType}');
       // Anything reaching here is not one of the typed failures above, so it
       // carries no user-facing message of its own. It used to be swallowed
       // entirely, which made the single most common web failure mode
@@ -536,6 +542,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             fontSize: 13,
                             color: ZendColors.destructive,
                           ),
+                        ),
+                      ],
+                      if (OAuthRedirectStore.traceText != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          OAuthRedirectStore.traceText!,
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF9A9A94), height: 1.3),
                         ),
                       ],
                       const SizedBox(height: 8),
