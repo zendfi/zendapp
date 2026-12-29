@@ -11,6 +11,9 @@ class OAuthRedirectStore {
   static bool get frameSignInRequested => false;
   static String? get frameSignInReturn => null;
   static bool acceptFrameSignIn() => false;
+  static String? get frameSignInSlug => null;
+  static String? handBackUrl() => null;
+  static bool adoptHandback() => false;
   static String? takeReturnTo() => null;
   static void goBackTo(String url) {}
   static void trace(String line) {}

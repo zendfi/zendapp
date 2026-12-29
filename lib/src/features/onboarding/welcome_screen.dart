@@ -115,6 +115,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     // page is not framed, so it can save the sign-in and go to Google itself.
     if (OAuthRedirectStore.acceptFrameSignIn()) {
       _busy = true;
+      // Show that ZApp's own entry screen while Google is started, not Zend's: it should look like
+      // the same screen carrying on.
+      final slug = OAuthRedirectStore.frameSignInSlug;
+      if (slug != null) {
+        PendingZlink.store(DeepLinkPayload(zendtag: '', zappSlug: slug));
+        _zappPending = true;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_startRedirectSignIn());
       });

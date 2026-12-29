@@ -909,6 +909,9 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
     // Installed web app coming back from Google (see oauth_redirect_store.dart).
     // WelcomeScreen finishes that sign-in. Every other launch clears whatever
     // an abandoned trip left parked, so the ephemeral key never lingers.
+    // In a ZApp's own address a sign-in may have come back through the address (see
+    // OAuthRedirectStore.handBackUrl); put it where the normal return path looks.
+    if (kIsWeb) OAuthRedirectStore.adoptHandback();
     final returningFromGoogle =
         kIsWeb && !hasStoredSession && OAuthRedirectStore.hasReturn;
     if (kIsWeb && !returningFromGoogle) OAuthRedirectStore.discard();
@@ -917,8 +920,8 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
     // oauth_redirect_store.dart). Two cases, and neither signs in on this page: the sign-in has to
     // be created inside the frame, because the session is kept per page context (sessionStorage)
     // and a session made here would be invisible to the frame it was made for.
-    //  * Coming back from Google with a ZApp to return to: hand the window back to it. The
-    //    callback stays in storage, and the frame's welcome screen finishes the sign-in.
+    //  * Coming back from Google with a ZApp to return to: hand the window back to it, with the
+    //    sign-in carried in the address. The frame's welcome screen finishes it.
     //  * Just arrived with the request: WelcomeScreen starts the trip to Google.
     if (kIsWeb) {
       OAuthRedirectStore.trace(
@@ -926,7 +929,7 @@ class _SplashWithSessionRestoreState extends State<_SplashWithSessionRestore> {
       );
     }
     if (kIsWeb && OAuthRedirectStore.hasReturn) {
-      final back = OAuthRedirectStore.takeReturnTo();
+      final back = OAuthRedirectStore.handBackUrl();
       OAuthRedirectStore.trace('top: back to the app=${back != null}');
       if (back != null) {
         OAuthRedirectStore.goBackTo(back);
