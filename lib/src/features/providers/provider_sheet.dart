@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/zend_state.dart';
+import '../../design/zend_country_flag.dart';
 import '../../design/zend_modal.dart';
 import '../../design/zend_primitives.dart';
+import '../../design/zend_settings.dart';
 import '../../design/zend_tokens.dart';
 import '../../models/api_exceptions.dart';
 import '../../navigation/zend_routes.dart';
 import '../profile/bridge_kyc_screen.dart';
 import '../profile/paj_kyc_screen.dart';
 
-/// A company that converts money and pays banks. Zend holds and sends it.
+/// A company that converts money and moves it to and from banks. Zend never
+/// holds anyone's money.
 class FiatProvider {
   FiatProvider.fromJson(Map<String, dynamic> json)
     : id = json['id'] as String,
@@ -18,7 +22,8 @@ class FiatProvider {
       summary = json['summary'] as String? ?? '',
       currencies = (json['currencies'] as List? ?? const []).cast<String>(),
       youCan = json['you_can'] as String? ?? '',
-      providerGets = (json['provider_gets'] as List? ?? const []).cast<String>(),
+      providerGets = (json['provider_gets'] as List? ?? const [])
+          .cast<String>(),
       zendKeeps = json['zend_keeps'] as String? ?? '',
       limit = json['limit'] as String? ?? '',
       arrives = json['arrives'] as String? ?? '',
@@ -90,6 +95,117 @@ Future<bool> showProviderSheet(
   return active ?? false;
 }
 
+/// Flags, name, what it covers and where the user stands with it.
+class ProviderHeader extends StatelessWidget {
+  const ProviderHeader(this.provider, {super.key, this.offerActivate = true});
+
+  final FiatProvider provider;
+
+  /// Show the "Activate" chip. Off where an activate button is already on screen.
+  final bool offerActivate;
+
+  static const _flags = {
+    'NGN': ZendCountry.ng,
+    'USD': ZendCountry.us,
+    'GBP': ZendCountry.gb,
+    'EUR': ZendCountry.eu,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final zt = ZendTheme.of(context);
+    final flags = [for (final c in provider.currencies) ?_flags[c]];
+    const size = 32.0;
+    const step = 18.0;
+
+    final status = !provider.available
+        ? const ZendStatusChip('Unavailable')
+        : provider.verified && provider.active
+        ? const ZendStatusChip('Verified')
+        : provider.active
+        ? const ZendStatusChip('Active')
+        : const ZendStatusChip('Activate', highlight: true);
+
+    return Row(
+      children: [
+        if (flags.isNotEmpty) ...[
+          SizedBox(
+            width: size + step * (flags.length - 1),
+            height: size,
+            child: Stack(
+              children: [
+                for (var i = 0; i < flags.length; i++)
+                  Positioned(
+                    left: step * i,
+                    child: ZendCountryFlag(country: flags[i], size: size),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                provider.name,
+                style: TextStyle(
+                  fontFamily: 'Geist',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: zt.textPrimary,
+                ),
+              ),
+              Text(
+                provider.summary,
+                style: ZendTextStyles.caption.copyWith(color: zt.textSecondary),
+              ),
+            ],
+          ),
+        ),
+        if (provider.active || !provider.available || offerActivate) ...[
+          const SizedBox(width: 8),
+          status,
+        ],
+      ],
+    );
+  }
+}
+
+/// One fact in a card. Its icon column lines up with the card's dividers.
+class _Fact extends StatelessWidget {
+  const _Fact(this.icon, this.text);
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final zt = ZendTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: zt.textSecondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontFamily: 'Geist',
+                fontSize: 14,
+                height: 1.35,
+                color: zt.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProviderSheet extends StatefulWidget {
   const _ProviderSheet(this.provider);
 
@@ -119,7 +235,9 @@ class _ProviderSheetState extends State<_ProviderSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e is ApiException ? e.userMessage : "Couldn't save. Try again.";
+        _error = e is ApiException
+            ? e.userMessage
+            : "Couldn't save. Try again.";
       });
     }
   }
@@ -145,27 +263,6 @@ class _ProviderSheetState extends State<_ProviderSheet> {
       color: zt.textSecondary,
     );
 
-    Widget fact(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 92, child: Text(label, style: muted)),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontFamily: 'Geist',
-                fontSize: 14,
-                height: 1.35,
-                color: zt.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
     Widget link(String label, String url) => TextButton(
       onPressed: () => _open(url),
       child: Text(label, style: muted),
@@ -173,7 +270,7 @@ class _ProviderSheetState extends State<_ProviderSheet> {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
+        maxHeight: MediaQuery.of(context).size.height * 0.92,
       ),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
@@ -181,83 +278,115 @@ class _ProviderSheetState extends State<_ProviderSheet> {
           top: Radius.circular(ZendRadii.xxl),
         ),
       ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(child: ZendSheetHandle()),
-            const SizedBox(height: 20),
-            Text(provider.summary, style: muted),
-            const SizedBox(height: 2),
-            Text(
-              provider.name,
-              style: TextStyle(
-                fontFamily: 'Geist',
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                color: zt.textPrimary,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 14),
+          const Center(child: ZendSheetHandle()),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: ProviderHeader(provider, offerActivate: false),
+          ),
+          // Details scroll; the header and the action stay put.
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ZendSettingsGroup(
+                    gap: 0,
+                    children: [
+                      _Fact(
+                        PhosphorIconsRegular.arrowsLeftRight,
+                        provider.youCan,
+                      ),
+                      _Fact(PhosphorIconsRegular.gauge, provider.limit),
+                      _Fact(PhosphorIconsRegular.clock, provider.arrives),
+                    ],
+                  ),
+                  ZendSettingsGroup(
+                    label: '${provider.name} gets',
+                    gap: 18,
+                    children: [
+                      for (final (i, item) in provider.providerGets.indexed)
+                        _Fact(
+                          i == 0
+                              ? PhosphorIconsRegular.bank
+                              : PhosphorIconsRegular.identificationCard,
+                          item,
+                        ),
+                    ],
+                  ),
+                  ZendSettingsGroup(
+                    label: 'Zend stores',
+                    gap: 18,
+                    children: [
+                      _Fact(PhosphorIconsRegular.database, provider.zendKeeps),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      link('Terms', provider.termsUrl),
+                      link('Privacy', provider.privacyUrl),
+                      link('Support', 'mailto:${provider.supportEmail}'),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            fact('You can', provider.youCan),
-            fact('${provider.name} gets', provider.providerGets.join('\n')),
-            fact('Zend keeps', provider.zendKeeps),
-            fact('Limit', provider.limit),
-            fact('Arrives', provider.arrives),
-            Wrap(
-              alignment: WrapAlignment.center,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                link('Terms', provider.termsUrl),
-                link('Privacy', provider.privacyUrl),
-                link('Support', 'mailto:${provider.supportEmail}'),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: muted.copyWith(color: ZendColors.destructive),
+                    ),
+                  ),
+                if (!provider.available)
+                  const PrimaryButton(
+                    label: 'Not available right now',
+                    onPressed: null,
+                  )
+                else if (!provider.active)
+                  PrimaryButton(
+                    label: 'Activate ${provider.name}',
+                    isLoading: _busy,
+                    onPressed: _busy ? null : () => _set(true),
+                  )
+                else ...[
+                  if (!provider.verified)
+                    PrimaryButton(
+                      label: 'Verify with ${provider.name}',
+                      onPressed: _verify,
+                    ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _set(false),
+                    child: Text(
+                      'Turn off',
+                      style: muted.copyWith(color: ZendColors.destructive),
+                    ),
+                  ),
+                  Text(
+                    '${provider.name} keeps its own records after you turn it off.',
+                    textAlign: TextAlign.center,
+                    style: muted.copyWith(fontSize: 12),
+                  ),
+                ],
               ],
             ),
-            if (_error != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: muted.copyWith(color: ZendColors.destructive),
-              ),
-            ],
-            const SizedBox(height: 8),
-            if (!provider.available)
-              const PrimaryButton(
-                label: 'Not available right now',
-                onPressed: null,
-              )
-            else if (!provider.active)
-              PrimaryButton(
-                label: 'Activate ${provider.name}',
-                isLoading: _busy,
-                onPressed: _busy ? null : () => _set(true),
-              )
-            else ...[
-              if (provider.verified)
-                Text('Verified', textAlign: TextAlign.center, style: muted)
-              else
-                PrimaryButton(
-                  label: 'Verify with ${provider.name}',
-                  onPressed: _verify,
-                ),
-              TextButton(
-                onPressed: _busy ? null : () => _set(false),
-                child: Text(
-                  'Turn off',
-                  style: muted.copyWith(color: ZendColors.destructive),
-                ),
-              ),
-              Text(
-                'Zend stops using ${provider.name} for you. '
-                '${provider.name} keeps its own records.',
-                textAlign: TextAlign.center,
-                style: muted.copyWith(fontSize: 12),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

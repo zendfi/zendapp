@@ -2,26 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/zend_primitives.dart';
-import '../../design/zend_settings.dart';
 import '../../design/zend_tokens.dart';
 import 'provider_sheet.dart';
 
 /// Settings → Providers: who handles bank transfers, and which are switched on.
 class ProvidersScreen extends StatefulWidget {
-  const ProvidersScreen({super.key});
+  const ProvidersScreen({super.key, this.initial});
+
+  /// Shown without fetching (previews).
+  final List<FiatProvider>? initial;
 
   @override
   State<ProvidersScreen> createState() => _ProvidersScreenState();
 }
 
 class _ProvidersScreenState extends State<ProvidersScreen> {
-  List<FiatProvider>? _providers;
+  late List<FiatProvider>? _providers = widget.initial;
   bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    if (widget.initial == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
   }
 
   Future<void> _load() async {
@@ -38,14 +42,24 @@ class _ProvidersScreenState extends State<ProvidersScreen> {
     }
   }
 
-  String _status(FiatProvider p) {
-    final state = !p.active
-        ? 'Not active'
-        : p.verified
-        ? 'Active and verified'
-        : 'Active';
-    return '${p.summary} · $state';
-  }
+  Widget _card(ZendTheme zt, FiatProvider provider) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: zt.bgSecondary,
+      borderRadius: BorderRadius.circular(ZendRadii.xl),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          await showProviderSheet(context, provider);
+          await _load();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: ProviderHeader(provider),
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -92,34 +106,22 @@ class _ProvidersScreenState extends State<ProvidersScreen> {
                           : const ZendLoader(),
                     )
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       children: [
-                        ZendSettingsGroup(
-                          children: [
-                            for (final p in providers)
-                              ZendSettingsTile(
-                                icon: PhosphorIconsRegular.bank,
-                                label: p.name,
-                                subtitle: _status(p),
-                                onTap: () async {
-                                  await showProviderSheet(context, p);
-                                  await _load();
-                                },
-                              ),
-                          ],
-                        ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
                           child: Text(
-                            'Providers convert your money and pay banks. '
-                            'Zend holds and sends it.',
+                            'Zend never holds your money. Providers convert it '
+                            'and move it to and from banks.',
                             style: TextStyle(
                               fontFamily: 'Geist',
-                              fontSize: 13,
+                              fontSize: 14,
+                              height: 1.4,
                               color: zt.textSecondary,
                             ),
                           ),
                         ),
+                        for (final provider in providers) _card(zt, provider),
                       ],
                     ),
             ),
