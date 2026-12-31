@@ -91,14 +91,14 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
       final isRateLimit = e.statusCode == 429;
       setState(
         () => _error = isRateLimit
-            ? 'Too many attempts. Please try again in a few minutes.'
+            ? 'Too many attempts. Try again in a few minutes.'
             : e.userMessage,
       );
     } catch (_) {
       if (!mounted) return;
       setState(
         () => _error =
-            'Could not send code. Check your connection and try again.',
+            'Couldn’t send code. Check your connection and try again.',
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -142,14 +142,14 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
       setState(() {
         _otpInput = '';
         _error = e.statusCode == 401
-            ? 'Incorrect code. Please try again.'
+            ? 'Incorrect code. Try again.'
             : e.userMessage;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _otpInput = '';
-        _error = 'Verification failed. Please try again.';
+        _error = 'Verification failed. Try again.';
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -190,7 +190,7 @@ class _RequestView extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const Text(
-          "We'll send a verification code to your email, then you can recover your wallet using your government ID number.",
+          "We'll send a verification code to your email, then you can get your Zend back using your government ID number.",
           style: TextStyle(
             fontFamily: 'Geist',
             fontSize: 15,

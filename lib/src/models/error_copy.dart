@@ -11,6 +11,8 @@
 /// generic line, so a new backend code still gets a sensible message.
 library;
 
+import '../core/zend_format.dart';
+
 const _copy = <String, String>{
   // ── Balance ──────────────────────────────────────────────────────────
   'INSUFFICIENT_BALANCE':
@@ -31,15 +33,9 @@ const _copy = <String, String>{
       "We couldn't check your balance just now. Try again in a moment.",
 
   // ── Amount ───────────────────────────────────────────────────────────
-  'INVALID_AMOUNT': r'Enter an amount between $0.01 and $10,000.',
   'TRANSFER_RATE_LIMITED':
       "You've sent a lot in a short time. Wait a few minutes and try again.",
-  'VIBE_DAILY_LIMIT_EXCEEDED':
-      "You've hit today's \$25 Vibe limit. Try again tomorrow.",
 
-  'AMOUNT_TOO_SMALL':
-      'That amount is below the minimum for this bank. '
-      r'Withdraw at least $0.50 to a Naira account, or $5 elsewhere.',
 
   'ZENDTAG_CHANGE_LIMIT': "You've used both of your @name changes.",
   'ZENDTAG_CHANGE_TOO_SOON': 'You can change your @name once a year.',
@@ -108,14 +104,14 @@ const _copy = <String, String>{
   'OTP_TIMEOUT': 'That took too long. Start the top-up again.',
 
   // ── Sign-in / OTP ────────────────────────────────────────────────────
-  'OTP_RATE_LIMITED': 'Please wait a moment before requesting another code.',
-  'INVALID_PHONE_FORMAT': 'Please enter a valid phone number.',
-  'INVALID_OTP_CODE': "That code doesn't match. Please try again.",
-  'OTP_EXPIRED': 'Your code has expired. Please request a new one.',
-  'OTP_MAX_ATTEMPTS': 'Too many attempts. Please request a new code.',
+  'OTP_RATE_LIMITED': 'Wait a moment before requesting another code.',
+  'INVALID_PHONE_FORMAT': 'Enter a valid phone number.',
+  'INVALID_OTP_CODE': "That code doesn't match. Try again.",
+  'OTP_EXPIRED': 'Your code has expired. Request a new one.',
+  'OTP_MAX_ATTEMPTS': 'Too many attempts. Request a new code.',
   'PHONE_ALREADY_REGISTERED':
       'This phone number is already registered. Try signing in.',
-  'ZENDTAG_UNAVAILABLE': 'That username is taken. Please choose another.',
+  'ZENDTAG_UNAVAILABLE': 'That @name is taken. Choose another.',
   'BACKUP_NOT_FOUND': 'No backup found. Setting things up fresh.',
   'NONCE_ALREADY_USED': 'Beacon expired. Scanning for a fresh connection…',
   'NONCE_SUPERSEDED': 'Beacon expired. Scanning for a fresh connection…',
@@ -130,6 +126,18 @@ const _copy = <String, String>{
       "We're having trouble reaching Zend. Try again in a moment.",
 };
 
+/// Lines with an amount in them, written when shown so the amount is in the person's currency.
+String? _moneyCopy(String code) => switch (code) {
+  'INVALID_AMOUNT' =>
+    'Enter an amount between ${formatMoney(0.01)} and ${formatMoney(10000)}.',
+  'VIBE_DAILY_LIMIT_EXCEEDED' =>
+    'You’ve hit today’s ${formatMoney(25)} Vibe limit. Try again tomorrow.',
+  'AMOUNT_TOO_SMALL' =>
+    'That amount is below the minimum for this bank. Cash out at least '
+        '${formatMoney(0.5)} to a Naira account, or ${formatMoney(5)} elsewhere.',
+  _ => null,
+};
+
 const _networkBusy =
     'The network is busy right now. Nothing was sent. Try again in a moment.';
 const _ourSide =
@@ -140,7 +148,7 @@ const generic = "That didn't go through. Try again.";
 /// [retryable] (from the backend body) picks the network-busy line for
 /// transient failures.
 String errorCopyFor(String code, {bool? retryable}) {
-  final exact = _copy[code];
+  final exact = _moneyCopy(code) ?? _copy[code];
   if (exact != null) return exact;
   // Chain providers, sponsor gas station, epoch/gas reads: transient.
   if (code.startsWith('SUI_PROVIDER') ||

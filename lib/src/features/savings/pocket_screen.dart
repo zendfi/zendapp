@@ -17,6 +17,7 @@ import 'savings_withdraw_sheet.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../design/zend_modal.dart';
 import '../../core/zend_format.dart';
+import '../../models/api_exceptions.dart';
 
 class PocketScreen extends StatefulWidget {
   const PocketScreen({super.key});
@@ -57,7 +58,7 @@ class _PocketScreenState extends State<PocketScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -232,7 +233,7 @@ class _PocketScreenState extends State<PocketScreen> {
             ),
             const SizedBox(height: ZendSpacing.xs),
             Text(
-              "We couldn't load your savings. Please try again.",
+              "We couldn't load your savings. Try again.",
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Geist',

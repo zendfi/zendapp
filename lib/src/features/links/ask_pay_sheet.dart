@@ -230,7 +230,8 @@ class _AskPaySheetState extends State<_AskPaySheet> {
 
   void _chooseBank() => _goTo(_AskStage.country);
 
-  void _chooseCountry() {
+  Future<void> _chooseCountry() async {
+    if (!await ensureProvider(context, 'NGN') || !mounted) return;
     if (_fixed) {
       _prepareBank();
     } else {
@@ -903,7 +904,7 @@ class _AskPaySheetState extends State<_AskPaySheet> {
     final navigator = Navigator.of(context, rootNavigator: true);
     return _AskCentered(
       success: true,
-      title: 'Paid!',
+      title: 'Paid.',
       body: bank
           ? '$label reached $_payee.\nNext time, pay anyone on Zend in a tap. '
                 'Add money once and it stays in your Zend until you send it.'

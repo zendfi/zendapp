@@ -103,7 +103,7 @@ class _CreatePoolDrawerState extends State<CreatePoolDrawer> {
 
     if (searchTag.length < 3) {
       setState(() {
-        _participantError = 'Username must be at least 3 characters';
+        _participantError = 'An @name has at least 3 characters';
       });
       return;
     }
@@ -136,7 +136,7 @@ class _CreatePoolDrawerState extends State<CreatePoolDrawer> {
       });
     } catch (e) {
       setState(() {
-        _participantError = 'User not found';
+        _participantError = 'We couldn’t find them';
       });
     }
   }
@@ -175,7 +175,7 @@ class _CreatePoolDrawerState extends State<CreatePoolDrawer> {
     if (picked != null) {
       if (picked.isBefore(DateTime.now())) {
         setState(() {
-          _deadlineError = 'Please select a future date';
+          _deadlineError = 'Select a future date';
         });
       } else {
         setState(() {
@@ -298,7 +298,7 @@ class _CreatePoolDrawerState extends State<CreatePoolDrawer> {
       if (!mounted) return;
       setState(() {
         _creating = false;
-        _createError = 'Failed to create pool. Please try again.';
+        _createError = 'Couldn’t create pool. Try again.';
       });
     }
   }
@@ -476,13 +476,13 @@ class _CreatePoolDrawerState extends State<CreatePoolDrawer> {
                 ),
                 const SizedBox(height: ZendSpacing.xs),
 
-                _SectionLabel('Recent Zend users'),
+                _SectionLabel('Recent people'),
                 const SizedBox(height: ZendSpacing.xxs),
                 if (recentContacts.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      'No recent Zend users yet',
+                      'No recent people yet',
                       style: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 13,
@@ -522,7 +522,7 @@ class _CreatePoolDrawerState extends State<CreatePoolDrawer> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: _addZendUser,
                   decoration: InputDecoration(
-                    hintText: 'Add @username',
+                    hintText: 'Add @name',
                     hintStyle: TextStyle(
                       fontFamily: 'Geist',
                       fontSize: 14,

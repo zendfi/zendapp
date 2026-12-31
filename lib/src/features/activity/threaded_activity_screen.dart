@@ -173,7 +173,7 @@ class _ThreadedActivityScreenState extends State<ThreadedActivityScreen> {
                 _OverflowItem(
                   icon: PhosphorIconsRegular.globe,
                   label: 'Public feed',
-                  subtitle: 'Activities your mutuals have shared',
+                  subtitle: 'What your Mutuals have shared',
                   onTap: () {
                     Navigator.pop(ctx);
                     pushZendSlide(ctx, const PublicFeedScreen());
@@ -200,7 +200,7 @@ class _ThreadedActivityScreenState extends State<ThreadedActivityScreen> {
                 _OverflowItem(
                   icon: PhosphorIconsRegular.magnifyingGlass,
                   label: 'Search all',
-                  subtitle: 'Transactions, requests, pools, users',
+                  subtitle: 'Payments, requests, pools, people',
                   onTap: () {
                     Navigator.pop(ctx);
                     pushZendSlide(ctx, const SearchScreen());
@@ -566,7 +566,7 @@ class _ThreadedActivityScreenState extends State<ThreadedActivityScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Could not load latest activity',
+                  'Couldn’t load latest activity',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Geist',
@@ -861,7 +861,7 @@ class _RequestsThreadSheet extends StatelessWidget {
                           ? intent.recipientHint[0].toUpperCase()
                           : '?',
                       title: intent.recipientHint,
-                      subtitle: 'Pending claim',
+                      subtitle: 'Not collected yet',
                       amount: '-${intent.amountFormatted}',
                       onTap: () {
                         Navigator.of(context).pop();
@@ -1557,7 +1557,7 @@ class _PoolContributorSheetState extends State<_PoolContributorSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: ZendErrorState(
-                  title: 'Could not load contributors',
+                  title: 'Couldn’t load contributors',
                   onRetry: () {
                     setState(() {
                       _error = null;

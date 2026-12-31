@@ -150,7 +150,7 @@ class ProfileScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                     child: _Tile(
-                      label: 'Log out',
+                      label: 'Sign out',
                       destructive: true,
                       onTap: () => _confirmLogout(context),
                     ),
@@ -338,7 +338,7 @@ class _AvatarUploadButtonState extends State<_AvatarUploadButton> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to remove photo')),
+            const SnackBar(content: Text('Couldn’t remove photo')),
           );
         }
       } finally {
@@ -372,7 +372,7 @@ class _AvatarUploadButtonState extends State<_AvatarUploadButton> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Failed to upload photo')));
+        ).showSnackBar(const SnackBar(content: Text('Couldn’t upload photo')));
       }
     } finally {
       if (mounted) setState(() => _uploading = false);
@@ -514,7 +514,7 @@ Future<void> _confirmLogout(BuildContext context) async {
               ),
             ),
             Text(
-              'Log out?',
+              'Sign out?',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w600,
@@ -535,7 +535,7 @@ Future<void> _confirmLogout(BuildContext context) async {
             ),
             const SizedBox(height: 24),
             PrimaryButton(
-              label: 'Log out',
+              label: 'Sign out',
               backgroundColor: ZendColors.destructive,
               onPressed: () => Navigator.pop(ctx, true),
             ),

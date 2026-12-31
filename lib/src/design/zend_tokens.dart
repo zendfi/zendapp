@@ -399,8 +399,8 @@ class ZendTextStyles {
     letterSpacing: -1.12,
   );
 
-  /// The light second line of a two-weight headline ("Cash that works /
-  /// anywhere."). Pair with [headline] or a large w600 line at the same
+  /// The light second line of a two-weight headline ("Your people, /
+  /// any place."). Pair with [headline] or a large w600 line at the same
   /// size.
   static const headlineSoft = TextStyle(
     fontFamily: 'Geist',

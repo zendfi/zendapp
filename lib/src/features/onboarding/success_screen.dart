@@ -68,7 +68,7 @@ class _SuccessScreenState extends State<SuccessScreen> {
       if (!mounted) return;
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Something went wrong. Please try again.'),
+          content: Text('Something went wrong. Try again.'),
         ),
       );
     }
@@ -128,7 +128,7 @@ class _SuccessScreenState extends State<SuccessScreen> {
                         ),
                         const SizedBox(height: 14),
                         const Text(
-                          "You're set to send money to anyone, anywhere. Share your @ to get paid too.",
+                          "You’re set. Share your @name so your people can find you.",
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Color(0x99F0F0F0),
@@ -138,7 +138,7 @@ class _SuccessScreenState extends State<SuccessScreen> {
                         ),
                         const SizedBox(height: 28),
                         PrimaryButton(
-                          label: 'Go to ZendApp',
+                          label: 'Go to Zend',
                           backgroundColor: ZendColors.textOnDeep,
                           foregroundColor: ZendColors.textPrimary,
                           onPressed: _onGoToZendApp,

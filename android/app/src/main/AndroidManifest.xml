@@ -48,7 +48,7 @@
     <!-- Contacts access — used to find which contacts are registered on Zend -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <application
-        android:label="Zend! App"
+        android:label="Zend"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -69,7 +69,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
 
-            <!-- Android App Links: zdfi.me/u/@* deep links open ZendApp directly -->
+            <!-- Android App Links: zdfi.me/u/@* deep links open the Zend app directly -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

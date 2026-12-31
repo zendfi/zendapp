@@ -343,7 +343,7 @@ class _LegacyActivityListViewState extends State<LegacyActivityListView> {
                               name: intent.recipientHint,
                               note: _expiryLabel(intent),
                               amount: '-${intent.amountFormatted}',
-                              time: 'pending claim',
+                              time: 'not collected yet',
                               isFirst: isFirst,
                               isLast: isLast,
                               onTap: () => showPendingIntentDetail(
@@ -367,7 +367,7 @@ class _LegacyActivityListViewState extends State<LegacyActivityListView> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Could not load latest activity',
+                  'Couldn’t load latest activity',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Geist',
@@ -387,9 +387,9 @@ class _LegacyActivityListViewState extends State<LegacyActivityListView> {
       case 'Links':
         return 'No links';
       case 'All':
-        return 'No transactions yet';
+        return 'No activity yet';
       default:
-        return 'No ${_activeFilter.toLowerCase()} transactions';
+        return 'No ${_activeFilter.toLowerCase()} payments';
     }
   }
 
@@ -419,7 +419,7 @@ class _LegacyActivityListViewState extends State<LegacyActivityListView> {
     final note = request.description?.isNotEmpty == true
         ? request.description!
         : request.isInbound
-        ? 'Payment request'
+        ? 'Request'
         : 'Sent request';
 
     return _ActivityTile(
@@ -491,7 +491,7 @@ void showPendingIntentDetail(
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: const Text(
-                  'Could not cancel — please try again',
+                  'Couldn’t cancel. Try again.',
                   style: TextStyle(fontFamily: 'Geist'),
                 ),
                 backgroundColor: ZendColors.destructive,
@@ -531,7 +531,7 @@ class _OutboundRequestSheet extends StatelessWidget {
     Clipboard.setData(ClipboardData(text: request.linkUrl));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Link copied!', style: TextStyle(fontFamily: 'Geist')),
+        content: Text('Link copied', style: TextStyle(fontFamily: 'Geist')),
         duration: Duration(seconds: 2),
       ),
     );
@@ -883,7 +883,7 @@ class _PendingIntentSheetState extends State<_PendingIntentSheet> {
                   borderRadius: BorderRadius.circular(ZendRadii.pill),
                 ),
                 child: Text(
-                  'pending claim',
+                  'not collected yet',
                   style: ZendTextStyles.tabularNumeric.copyWith(
                     fontSize: 11,
                     color: zt.accent,

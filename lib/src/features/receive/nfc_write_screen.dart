@@ -267,7 +267,7 @@ class _NfcWriteScreenState extends State<NfcWriteScreen>
       _WriteState.checking => 'Checking NFC…',
       _WriteState.waiting => 'Hold tag to phone',
       _WriteState.writing => 'Writing…',
-      _WriteState.success => 'Tag written!',
+      _WriteState.success => 'Tag written.',
       _WriteState.error => 'Write failed',
       _WriteState.unavailable => 'NFC not available',
     };
@@ -290,12 +290,12 @@ class _NfcWriteScreenState extends State<NfcWriteScreen>
       _WriteState.checking => 'Checking if NFC is supported on this device.',
       _WriteState.waiting =>
         'Place an NFC sticker or tag against the back of your phone.\n\n'
-            'Your payment link will be written to it — anyone who taps the tag '
-            'will be taken directly to your Zend! payment page.',
-      _WriteState.writing => 'Writing your payment link to the tag…',
+            'Your link will be written to it — anyone who taps the tag '
+            'will be taken directly to your Zend page.',
+      _WriteState.writing => 'Writing your link to the tag…',
       _WriteState.success =>
-        'Your payment link has been written to the tag.\n\n'
-            'Anyone who taps it with their phone will be taken to your Zend! '
+        'Your link has been written to the tag.\n\n'
+            'Anyone who taps it with their phone will be taken to your Zend '
             'payment page instantly — no camera needed.',
       _WriteState.error => _errorMessage ?? 'Something went wrong.',
       _WriteState.unavailable =>

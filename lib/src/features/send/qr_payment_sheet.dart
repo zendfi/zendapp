@@ -192,7 +192,7 @@ class _QrPaymentSheetState extends State<QrPaymentSheet>
       if (!mounted) return;
       setState(() {
         _errorMessage = e.statusCode == 404
-            ? 'This payment request is no longer available'
+            ? 'This ask link is no longer available'
             : e.userMessage;
         _stage = QrPayStage.error;
         _isFetchError = true;
@@ -201,7 +201,7 @@ class _QrPaymentSheetState extends State<QrPaymentSheet>
       if (!mounted) return;
       setState(() {
         _errorMessage =
-            'Could not load payment request. Check your connection.';
+            'Couldn’t load this ask link. Check your connection.';
         _stage = QrPayStage.error;
         _isFetchError = true;
       });
@@ -303,7 +303,7 @@ class _QrPaymentSheetState extends State<QrPaymentSheet>
             model.appLockService.lock();
             setState(() {
               _errorMessage =
-                  'Too many incorrect PIN attempts. Please unlock again.';
+                  'Too many incorrect PIN attempts. Unlock again.';
               _stage = QrPayStage.error;
             });
           } else {
@@ -347,7 +347,7 @@ class _QrPaymentSheetState extends State<QrPaymentSheet>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = QrPayStage.error;
         _isFetchError = false;
       });
@@ -396,7 +396,7 @@ class _QrPaymentSheetState extends State<QrPaymentSheet>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = QrPayStage.error;
         _isFetchError = false;
       });
@@ -566,7 +566,7 @@ class _QrLoadingStage extends StatelessWidget {
           ZendLoader(size: 32),
           const SizedBox(height: 20),
           Text(
-            'Loading payment request...',
+            'Loading…',
             style: TextStyle(
               fontFamily: 'Geist',
               fontSize: 15,
@@ -716,7 +716,7 @@ class _QrConfirmStageState extends State<_QrConfirmStage> {
             // Inline hint for below-minimum or insufficient balance
             if (insufficientBalance)
               Text(
-                'Insufficient balance',
+                'Not enough in your balance',
                 style: TextStyle(
                   fontFamily: 'Geist',
                   fontSize: 13,
@@ -770,7 +770,7 @@ class _QrConfirmStageState extends State<_QrConfirmStage> {
             const SizedBox(height: 8),
             if (insufficientBalance)
               Text(
-                'Insufficient balance',
+                'Not enough in your balance',
                 style: TextStyle(
                   fontFamily: 'Geist',
                   fontSize: 13,

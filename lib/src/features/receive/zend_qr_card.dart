@@ -53,10 +53,10 @@ class ZendQrCardState extends State<ZendQrCard> {
     final boundary =
         _repaintKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
-    if (boundary == null) throw Exception('Could not find card render object');
+    if (boundary == null) throw Exception('Couldn’t find card render object');
     final image = await boundary.toImage(pixelRatio: 3.0);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (byteData == null) throw Exception('Failed to encode card as PNG');
+    if (byteData == null) throw Exception('Couldn’t encode card as PNG');
     return byteData.buffer.asUint8List();
   }
 
@@ -82,7 +82,7 @@ class ZendQrCardState extends State<ZendQrCard> {
             content: Text(
               e.toString().contains('permission')
                   ? 'Storage permission required to save card'
-                  : 'Failed to save card — please try again',
+                  : 'Couldn’t save the card. Try again.',
             ),
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 2),
@@ -104,12 +104,12 @@ class ZendQrCardState extends State<ZendQrCard> {
         mimeType: 'image/png',
         name: 'zend_${widget.username}_qr.png',
       );
-      await Share.shareXFiles([xFile], text: 'Pay me with Zend! 💸');
+      await Share.shareXFiles([xFile], text: 'Pay me on Zend');
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Failed to share card — please try again'),
+            content: Text('Couldn’t share the card. Try again.'),
             behavior: SnackBarBehavior.floating,
             duration: Duration(seconds: 2),
           ),

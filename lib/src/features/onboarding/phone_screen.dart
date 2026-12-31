@@ -81,7 +81,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
           : digitsOnly;
       if (normalized.length < 6) {
         messenger.showSnackBar(
-          const SnackBar(content: Text('Please enter a valid phone number.')),
+          const SnackBar(content: Text('Enter a valid phone number.')),
         );
         return;
       }
@@ -107,7 +107,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
         if (!mounted) return;
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('Something went wrong. Please try again.'),
+            content: Text('Something went wrong. Try again.'),
           ),
         );
       }
@@ -116,7 +116,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
       if (email.isEmpty) return;
       if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
         messenger.showSnackBar(
-          const SnackBar(content: Text('Please enter a valid email address.')),
+          const SnackBar(content: Text('Enter a valid email address.')),
         );
         return;
       }
@@ -141,7 +141,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
         if (!mounted) return;
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('Something went wrong. Please try again.'),
+            content: Text('Something went wrong. Try again.'),
           ),
         );
       }

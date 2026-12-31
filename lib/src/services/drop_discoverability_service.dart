@@ -64,7 +64,7 @@ class DropDiscoverabilityService extends ChangeNotifier {
         _isDiscoverable = false;
         _lastError =
             'Bluetooth permission required. '
-            'Go to Settings → Apps → Zend! App → Permissions → Nearby devices → Allow.';
+            'Go to Settings → Apps → Zend → Permissions → Nearby devices → Allow.';
         notifyListeners();
       }
     });
@@ -273,11 +273,11 @@ class DropDiscoverabilityService extends ChangeNotifier {
           if (!hasPerms) {
             _lastError =
                 'Nearby devices permission required.\n'
-                'Go to Settings → Apps → Zend! App → Permissions → Nearby devices → Allow.';
+                'Go to Settings → Apps → Zend → Permissions → Nearby devices → Allow.';
           } else {
             _lastError =
                 'Android restricted the background service.\n'
-                'Go to Settings → Battery → Zend! App → set to "Unrestricted".';
+                'Go to Settings → Battery → Zend → set to "Unrestricted".';
           }
         } else {
           _lastError = e.message;

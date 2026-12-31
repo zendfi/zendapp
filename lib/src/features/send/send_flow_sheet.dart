@@ -335,7 +335,7 @@ class _SendFlowSheetState extends State<SendFlowSheet>
           if (_pinAttempts >= 5) {
             model.appLockService.lock();
             _showTerminalError(
-              'Too many incorrect PIN attempts. Please unlock again.',
+              'Too many incorrect PIN attempts. Unlock again.',
             );
           } else {
             _shakeController.forward(from: 0);
@@ -640,7 +640,7 @@ class _SendFlowSheetState extends State<SendFlowSheet>
           if (_pinAttempts >= 5) {
             model.appLockService.lock();
             _showTerminalError(
-              'Too many incorrect PIN attempts. Please unlock again.',
+              'Too many incorrect PIN attempts. Unlock again.',
             );
           } else {
             _shakeController.forward(from: 0);
@@ -1061,7 +1061,7 @@ class _RecipientStageState extends State<_RecipientStage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _resolveError = 'User not found';
+        _resolveError = 'We couldn’t find them';
         _resolving = false;
         _showEmailOption = false;
       });
@@ -1208,7 +1208,7 @@ class _RecipientStageState extends State<_RecipientStage> {
                       },
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
-                        hintText: '@username or email',
+                        hintText: '@name or email',
                         hintStyle: TextStyle(color: zt.textSecondary),
                         // No border at all — we draw our own divider below
                         border: InputBorder.none,
@@ -1595,7 +1595,7 @@ class _EmailIntentStage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 4),
               child: Text(
-                'Insufficient balance · ${formatMoney(model.sendableBalance)} available',
+                'Not enough · ${formatMoney(model.sendableBalance)} available',
                 textAlign: TextAlign.center,
                 style: ZendTextStyles.tabularNumeric.copyWith(
                   fontSize: 12,
@@ -1732,7 +1732,7 @@ class _EmailIntentSuccessStageState extends State<_EmailIntentSuccessStage>
             ),
             const SizedBox(height: 20),
             Text(
-              'Sent!',
+              'Sent.',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w600,

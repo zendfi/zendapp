@@ -288,7 +288,7 @@ class _ThreadDetailScreenState extends State<ThreadDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Could not make this public — try again',
+              'Couldn’t make this public. Try again.',
               style: TextStyle(fontFamily: 'Geist'),
             ),
           ),

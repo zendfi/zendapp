@@ -48,7 +48,7 @@ class _RecoveryNationalIdScreenState extends State<RecoveryNationalIdScreen> {
 
     final nationalId = _controller.text.trim().replaceAll(RegExp(r'\s'), '');
     if (nationalId.isEmpty) {
-      setState(() => _error = 'Please enter your ID number');
+      setState(() => _error = 'Enter your ID number');
       return;
     }
 
@@ -79,7 +79,7 @@ class _RecoveryNationalIdScreenState extends State<RecoveryNationalIdScreen> {
         _lockedUntil = DateTime.now().add(const Duration(minutes: 30));
         setState(() {
           _error =
-              'Too many incorrect attempts. Please try again in 30 minutes.';
+              'Too many incorrect attempts. Try again in 30 minutes.';
           _controller.clear();
         });
         // Best-effort alert
@@ -101,11 +101,12 @@ class _RecoveryNationalIdScreenState extends State<RecoveryNationalIdScreen> {
             'No recovery backup found. Make sure you\'re signed into the same Google or iCloud account.',
       );
     } on CloudBackupException catch (e) {
+      debugPrint('Recovery backup read failed: ${e.message}');
       if (!mounted) return;
-      setState(() => _error = 'Could not access cloud storage: ${e.message}');
+      setState(() => _error = 'Couldn’t reach your cloud backup. Try again.');
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Something went wrong. Please try again.');
+      setState(() => _error = 'Something went wrong. Try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

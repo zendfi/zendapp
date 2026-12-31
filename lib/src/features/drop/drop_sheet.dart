@@ -240,7 +240,7 @@ class _DropSheetState extends State<DropSheet>
       );
       setState(() {
         _errorMessage =
-            'Bluetooth is off. Please enable Bluetooth to use Drop.';
+            'Bluetooth is off. Enable Bluetooth to use Drop.';
         _stage = DropStage.error;
       });
       return;
@@ -484,7 +484,7 @@ class _DropSheetState extends State<DropSheet>
       }
       setState(
         () => _errorMessage =
-            'Too many incorrect PIN attempts. Please unlock again.',
+            'Too many incorrect PIN attempts. Unlock again.',
       );
       _goTo(DropStage.error);
     } else {
@@ -582,7 +582,7 @@ class _DropSheetState extends State<DropSheet>
       );
       if (!mounted) return;
       _resumeDiscoverability();
-      setState(() => _errorMessage = 'Something went wrong. Please try again.');
+      setState(() => _errorMessage = 'Something went wrong. Try again.');
       _goTo(DropStage.error);
     }
   }

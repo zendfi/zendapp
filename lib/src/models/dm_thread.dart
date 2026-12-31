@@ -1,6 +1,7 @@
 import 'bot_app.dart';
 import 'dm_message.dart';
 import '../services/e2ee_service.dart' show kE2eePrefix;
+import '../core/zend_format.dart';
 
 class DmCounterparty {
   const DmCounterparty({
@@ -167,7 +168,7 @@ class DmThread {
               lastMessage!.paymentRequestData?.amountUsdc ?? '',
             ) ??
             0.0;
-        return '💬 Payment request · \$${amt.toStringAsFixed(2)}';
+        return '💬 Request · ${formatMoney(amt)}';
       case DmMessageType.appCard:
         final d = lastMessage!.appCardData ?? const {};
         return '${d['app_name'] ?? 'App'}: ${(d['slots'] as Map?)?['title'] ?? ''}';

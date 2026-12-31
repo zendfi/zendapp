@@ -53,7 +53,7 @@ class _ManageSheetState extends State<ManageSheet> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Something went wrong. Please try again.';
+        _error = 'Something went wrong. Try again.';
       });
     }
   }
@@ -170,7 +170,7 @@ class _ManageSheetState extends State<ManageSheet> {
                   Text(
                     'This will permanently close "${widget.pool.name}" and the Mission Room. '
                     'Contributors are not automatically refunded — contributions were sent '
-                    'directly to your wallet.',
+                    'straight to your balance.',
                     style: TextStyle(
                       fontFamily: 'Geist',
                       fontSize: 14,

@@ -98,7 +98,7 @@ class _CustomisePageScreenState extends State<CustomisePageScreen> {
       });
       setState(() {
         _saving = false;
-        _successMessage = 'Saved!';
+        _successMessage = 'Saved.';
       });
       Timer(
         const Duration(seconds: 2),
@@ -107,7 +107,7 @@ class _CustomisePageScreenState extends State<CustomisePageScreen> {
     } catch (e) {
       setState(() {
         _saving = false;
-        _error = 'Failed to save. Please try again.';
+        _error = 'Couldn’t save. Try again.';
       });
     }
   }
@@ -260,7 +260,7 @@ class _CustomisePageScreenState extends State<CustomisePageScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _sectionLabel('Theme color', zt),
+                            _sectionLabel('Theme colour', zt),
                             const SizedBox(height: 12),
                             _ColorPicker(
                               selected: _themeColor,
@@ -269,7 +269,7 @@ class _CustomisePageScreenState extends State<CustomisePageScreen> {
                               zt: zt,
                             ),
                             const SizedBox(height: 16),
-                            _sectionLabel('Background color', zt),
+                            _sectionLabel('Background colour', zt),
                             const SizedBox(height: 12),
                             _ColorPicker(
                               selected: _backgroundColor,
@@ -286,7 +286,7 @@ class _CustomisePageScreenState extends State<CustomisePageScreen> {
                               zt: zt,
                             ),
                             const SizedBox(height: 16),
-                            _sectionLabel('Accent color', zt),
+                            _sectionLabel('Accent colour', zt),
                             const SizedBox(height: 12),
                             _ColorPicker(
                               selected: _accentColor,

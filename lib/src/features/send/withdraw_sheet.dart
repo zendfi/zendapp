@@ -219,7 +219,7 @@ class _AmountStage extends StatelessWidget {
         children: [
           const SizedBox(height: 8),
           Text(
-            'Withdraw',
+            'Cash out',
             style: TextStyle(
               fontFamily: 'Geist',
               fontSize: 22,
@@ -258,7 +258,7 @@ class _AmountStage extends StatelessWidget {
                   )
                 : belowMinimum
                 ? Text(
-                    'Minimum withdrawal is ${formatUsd(0.5)}',
+                    'The smallest cash out is ${formatMoney(0.5)}',
                     textAlign: TextAlign.center,
                     style: ZendTextStyles.tabularNumeric.copyWith(
                       fontSize: 11,
@@ -339,7 +339,7 @@ class _DestinationStage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Withdraw $amountFormatted to',
+            'Cash out $amountFormatted to',
             style: TextStyle(
               fontFamily: 'Geist',
               fontSize: 24,

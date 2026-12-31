@@ -111,7 +111,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     try {
       uri = Uri.parse(rawValue);
     } catch (_) {
-      _showErrorSnackBar('Could not read QR code data.');
+      _showErrorSnackBar('Couldn’t read QR code data.');
       return;
     }
 
@@ -253,7 +253,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       // Set _hasScanned temporarily to suppress duplicate frames, then
       // clear it after a short delay so the user can try another code.
       _hasScanned = true;
-      _showErrorSnackBar('This QR code is not a Zend! payment code');
+      _showErrorSnackBar('This QR code is not a Zend code');
       Future<void>.delayed(const Duration(seconds: 2), () {
         if (mounted) setState(() => _hasScanned = false);
       });
@@ -553,8 +553,8 @@ class _PermissionDeniedOverlay extends StatelessWidget {
               kIsWeb
                   ? 'To scan QR codes, allow camera access for this site in '
                         "your browser's settings, or upload a photo of the code."
-                  : 'To scan QR codes, Zend! needs access to your camera. '
-                        'Please enable camera access in your device settings.',
+                  : 'To scan QR codes, Zend needs access to your camera. '
+                        'Turn on camera access in your device settings.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Geist',

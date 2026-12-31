@@ -121,7 +121,7 @@ class PoolListDrawer extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Failed to load pools',
+              'Couldn’t load pools',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontSize: 15,

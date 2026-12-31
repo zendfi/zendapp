@@ -101,11 +101,11 @@ class ApiClient {
               inner.toString().contains('SSL') ||
               inner.toString().contains('tls') ||
               inner.toString().contains('TLS')) {
-            userMessage = 'Connection security error. Please update the app.';
+            userMessage = 'Couldn’t connect securely. Update the app.';
           } else if (inner.toString().contains('Connection refused') ||
               inner.toString().contains('Connection timed out') ||
               error.message?.contains('Connection refused') == true) {
-            userMessage = 'Server is unreachable. Please try again shortly.';
+            userMessage = 'We can’t reach Zend. Try again in a moment.';
           } else {
             userMessage =
                 'No internet connection. Check your network and try again.';
@@ -184,7 +184,7 @@ class ApiClient {
             DioException(
               requestOptions: error.requestOptions,
               error: _DetailedNetworkException(
-                'Connection interrupted. Please try again.',
+                'The connection dropped. Try again.',
                 detail,
               ),
               type: error.type,
@@ -2116,6 +2116,37 @@ class ApiClient {
         data: {'challenge_id': challengeId, 'nonce': nonce, 'result': result},
       );
       return r.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw e.error ?? e;
+    }
+  }
+
+  // ── Fiat providers and help ──
+
+  Future<List<Map<String, dynamic>>> getProviders() async {
+    try {
+      final response = await _dio.get('/api/zend/providers');
+      return ((response.data as Map)['providers'] as List)
+          .cast<Map<String, dynamic>>();
+    } on DioException catch (e) {
+      throw e.error ?? e;
+    }
+  }
+
+  Future<void> setProviderActive(String id, bool active) async {
+    try {
+      await _dio.post(
+        '/api/zend/providers/$id/${active ? 'activate' : 'deactivate'}',
+      );
+    } on DioException catch (e) {
+      throw e.error ?? e;
+    }
+  }
+
+  /// Asks Zend to look into a bank withdrawal.
+  Future<void> requestOrderHelp(String orderId) async {
+    try {
+      await _dio.post('/api/zend/bank-send/orders/$orderId/help');
     } on DioException catch (e) {
       throw e.error ?? e;
     }

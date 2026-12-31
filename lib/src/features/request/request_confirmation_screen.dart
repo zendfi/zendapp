@@ -50,7 +50,7 @@ class _RequestConfirmationContentState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Link copied!'),
+            content: Text('Link copied'),
             duration: Duration(seconds: 2),
           ),
         );
@@ -74,7 +74,7 @@ class _RequestConfirmationContentState
         ),
       );
       final imageData = await painter.toImageData(512);
-      if (imageData == null) throw Exception('Failed to generate QR image');
+      if (imageData == null) throw Exception('Couldn’t generate QR image');
       await saveImageBytes(imageData.buffer.asUint8List());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -92,7 +92,7 @@ class _RequestConfirmationContentState
             content: Text(
               e.toString().contains('permission')
                   ? 'Storage permission required to save QR'
-                  : 'Failed to save QR — please try again',
+                  : 'Couldn’t save the QR code. Try again.',
             ),
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 2),
@@ -127,10 +127,10 @@ class _RequestConfirmationContentState
 
             Text(
               widget.paymentRequest.recipientZendtag != null
-                  ? 'Request sent to ${handleLabel(widget.paymentRequest.recipientZendtag)}!'
+                  ? 'Request sent to ${handleLabel(widget.paymentRequest.recipientZendtag)}'
                   : widget.paymentRequest.recipientEmail != null
-                  ? 'Request emailed!'
-                  : 'Link created!',
+                  ? 'Request emailed'
+                  : 'Link created',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Geist',

@@ -346,7 +346,7 @@ class _ZendEntrySheetState extends State<ZendEntrySheet> {
       setState(() {
         _searching = false;
         _identityError =
-            "We couldn't find anyone with that identity. Check the username or email and try again.";
+            "We couldn't find anyone with that @name or email. Check it and try again.";
       });
     }
   }
@@ -394,7 +394,7 @@ class _ZendEntrySheetState extends State<ZendEntrySheet> {
         setState(() {
           _searching = false;
           _identityError =
-              "We couldn't check that email just now. Please try again.";
+              "We couldn't check that email just now. Try again.";
         });
         return;
       }
@@ -888,7 +888,7 @@ class _ZendEntrySheetState extends State<ZendEntrySheet> {
                 Icon(PhosphorIconsRegular.gift, size: 36, color: zt.accent),
                 const SizedBox(height: 14),
                 Text(
-                  'Vibes are coming soon!',
+                  'Vibes are coming soon.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Geist',
@@ -1021,7 +1021,7 @@ class _ZendEntrySheetState extends State<ZendEntrySheet> {
                       color: zt.textPrimary,
                     ),
                     decoration: InputDecoration(
-                      hintText: '@username or email',
+                      hintText: '@name or email',
                       hintStyle: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 16,

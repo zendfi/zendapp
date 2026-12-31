@@ -947,7 +947,7 @@ class _DmThreadScreenState extends State<DmThreadScreen>
       DmMessageType.vibe =>
         '${quotedMsg.vibeData?.displayEmoji ?? '✨'} Vibe · ${formatMoney(double.tryParse(quotedMsg.vibeData?.amountUsdc ?? '') ?? 0.0)}',
       DmMessageType.paymentRequest =>
-        '💬 Payment request · ${formatMoney(double.tryParse(quotedMsg.paymentRequestData?.amountUsdc ?? '') ?? 0.0)}',
+        '💬 Request · ${formatMoney(double.tryParse(quotedMsg.paymentRequestData?.amountUsdc ?? '') ?? 0.0)}',
       DmMessageType.appCard =>
         '${quotedMsg.appCardData?['app_name'] ?? 'App'}: ${(quotedMsg.appCardData?['slots'] as Map?)?['title'] ?? ''}',
       // Use displayContent, not content — if the quoted message hasn't
@@ -2612,7 +2612,7 @@ class _DmThreadScreenState extends State<DmThreadScreen>
                       ),
                       color: ZendColors.destructive.withValues(alpha: 0.1),
                       child: Text(
-                        'Could not connect. Tap to retry.',
+                        'Couldn’t connect. Tap to retry.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Geist',
@@ -3162,7 +3162,7 @@ class _ReplyStrip extends StatelessWidget {
       ),
       DmMessageType.paymentRequest => (
         PhosphorIconsRegular.receipt,
-        '💬 Payment request · ${formatMoney(double.tryParse(message.paymentRequestData?.amountUsdc ?? '') ?? 0.0)}',
+        '💬 Request · ${formatMoney(double.tryParse(message.paymentRequestData?.amountUsdc ?? '') ?? 0.0)}',
       ),
       _ => (PhosphorIconsRegular.chatCircle, message.displayContent ?? ''),
     };

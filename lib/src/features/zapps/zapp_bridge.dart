@@ -526,7 +526,7 @@ class ZAppBridge {
         SnackBar(
           content: Text(
             r['status'] == 'friends'
-                ? "You and $name are friends now."
+                ? "You and $name are connected."
                 : 'Added $name.',
           ),
           action: SnackBarAction(

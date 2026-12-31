@@ -137,7 +137,7 @@ class _ContributeSheetState extends State<ContributeSheet> {
       return;
     }
     if (!_hasSufficientBalance) {
-      setState(() => _amountError = 'Insufficient balance');
+      setState(() => _amountError = 'Not enough in your balance');
       return;
     }
     setState(() => _confirmInFlight = true);
@@ -224,7 +224,7 @@ class _ContributeSheetState extends State<ContributeSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = _ContributeStage.error;
       });
     }
@@ -282,7 +282,7 @@ class _ContributeSheetState extends State<ContributeSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = _ContributeStage.error;
       });
     }
@@ -653,7 +653,7 @@ class _SuccessStage extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'Contributed! 🔥',
+              'Contributed',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w700,

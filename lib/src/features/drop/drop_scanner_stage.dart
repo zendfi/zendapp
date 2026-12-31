@@ -91,7 +91,7 @@ class _DropScannerStageState extends State<DropScannerStage>
         ),
         const SizedBox(height: 36),
         Text(
-          'Scanning for nearby Zend users\u2026',
+          'Looking for people nearby\u2026',
           style: ZendTextStyles.tabularNumeric.copyWith(
             fontSize: 13,
             color: zt.textSecondary,

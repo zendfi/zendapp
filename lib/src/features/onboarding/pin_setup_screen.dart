@@ -142,7 +142,7 @@ class _PinSetupScreenState extends State<PinSetupScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _digits = '';
         _firstPin = '';
         _phase = _PinPhase.create;
@@ -211,7 +211,7 @@ class _PinSetupScreenState extends State<PinSetupScreen>
                     const SizedBox(height: 8),
                     Text(
                       _phase == _PinPhase.create
-                          ? 'This PIN secures your wallet and authorizes transfers'
+                          ? 'This PIN protects your Zend and confirms payments'
                           : 'Re-enter your PIN to confirm',
                       textAlign: TextAlign.center,
                       style: const TextStyle(

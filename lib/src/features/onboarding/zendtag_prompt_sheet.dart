@@ -146,7 +146,7 @@ class _ZendtagPromptSheetState extends State<_ZendtagPromptSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = "Couldn't claim that handle. Please try again.";
+        _error = "Couldn’t get that @name. Try again.";
         _busy = false;
       });
     }

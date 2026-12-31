@@ -149,7 +149,7 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
       if (!mounted) return;
       setState(() {
         _errorMessage =
-            'Could not load payment request. Check your connection.';
+            'Couldn’t load this ask link. Check your connection.';
         _stage = DevPayStage.error;
       });
     }
@@ -179,14 +179,14 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
   }
 
   String _describeStatus(String? status, bool expired) {
-    if (expired) return 'This payment request has expired.';
+    if (expired) return 'This ask link has expired.';
     switch (status) {
       case 'paid':
-        return 'This payment request has already been paid.';
+        return 'This ask link has already been paid.';
       case 'cancelled':
-        return 'This payment request was cancelled.';
+        return 'This ask link was cancelled.';
       default:
-        return 'This payment request is no longer available.';
+        return 'This ask link is no longer available.';
     }
   }
 
@@ -299,7 +299,7 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = DevPayStage.error;
       });
     }
@@ -311,7 +311,7 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
       final model = ZendScope.of(context);
       model.appLockService.lock();
       setState(() {
-        _errorMessage = 'Too many incorrect PIN attempts. Please unlock again.';
+        _errorMessage = 'Too many incorrect PIN attempts. Unlock again.';
         _stage = DevPayStage.error;
       });
     } else {
@@ -389,7 +389,7 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = DevPayStage.error;
       });
     }
@@ -572,7 +572,7 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
         return _DevTerminalStage(
           key: const ValueKey('notFound'),
           title: 'Not found',
-          message: 'This payment request could not be found.',
+          message: 'This ask link could not be found.',
           onDismiss: _dismiss,
         );
 
@@ -582,7 +582,7 @@ class _DevPaymentModalSheetState extends State<DevPaymentModalSheet>
           title: 'Unavailable',
           message:
               _unavailableReason ??
-              'This payment request is no longer available.',
+              'This ask link is no longer available.',
           onDismiss: _dismiss,
         );
     }
@@ -665,7 +665,7 @@ class _DevConfirmStage extends StatelessWidget {
           if (insufficientBalance) ...[
             const SizedBox(height: 8),
             const Text(
-              'Insufficient balance',
+              'Not enough in your balance',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontSize: 13,

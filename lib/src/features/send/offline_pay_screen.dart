@@ -12,6 +12,7 @@ import '../../design/zend_keypad.dart';
 import '../../design/zend_primitives.dart';
 import '../../design/zend_tokens.dart';
 import '../../services/offline_pay_service.dart';
+import '../../models/api_exceptions.dart';
 
 /// Forces the screen on in builds made with `--dart-define=ZEND_OFFLINE_TEST=true`.
 /// Otherwise it shows only for accounts the server lists in
@@ -97,7 +98,7 @@ class _OfflinePayScreenState extends State<OfflinePayScreen> {
     } on OfflinePayException catch (e) {
       _message = e.message;
     } catch (e) {
-      _message = 'That didn\'t go through: $e';
+      _message = friendlyError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -300,7 +301,7 @@ class _OfflinePayScreenState extends State<OfflinePayScreen> {
             ),
             const SizedBox(height: 10),
             PrimaryButton(
-              label: 'Sign payment',
+              label: 'Confirm payment',
               isLoading: _busy,
               onPressed: _busy ? null : _pay,
             ),

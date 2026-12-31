@@ -363,7 +363,7 @@ class GoogleZkLoginOAuthProvider implements SuiOAuthProvider, SuiOAuthRedirectPr
       // recovery attempt.
       throw const SuiOAuthException(
         'Drive access was granted for a different Google account. '
-        'Wallet recovery must use the account you signed in with.',
+        'Use the same Google account you signed in with.',
       );
     }
 

@@ -50,7 +50,7 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
       _failed = false;
     });
 
-    final ok = await _biometrics.authenticateOnly(reason: 'Unlock Zend!');
+    final ok = await _biometrics.authenticateOnly(reason: 'Unlock Zend');
     if (!mounted) return;
 
     if (ok) {
@@ -94,7 +94,7 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Zend! is locked',
+                    'Zend is locked',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Geist',

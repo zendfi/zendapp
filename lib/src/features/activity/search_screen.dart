@@ -166,7 +166,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           color: zt.textPrimary,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Search transactions, pools, users…',
+                          hintText: 'Search payments, pools, people…',
                           hintStyle: TextStyle(
                             fontFamily: 'Geist',
                             fontSize: 14,
@@ -225,7 +225,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       children: [
                         // Remote users
                         if (_remoteUsers.isNotEmpty || _loadingUsers) ...[
-                          _SectionHeader(label: 'Users', zt: zt),
+                          _SectionHeader(label: 'People', zt: zt),
                           if (_loadingUsers && _remoteUsers.isEmpty)
                             const SearchUsersSkeleton()
                           else
@@ -255,7 +255,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
                         // Transactions
                         if (txResults.isNotEmpty) ...[
-                          _SectionHeader(label: 'Transactions', zt: zt),
+                          _SectionHeader(label: 'Payments', zt: zt),
                           ...txResults.map((tx) {
                             final zTx = tx as dynamic;
                             return _SearchTile(
@@ -298,7 +298,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               subtitle:
                                   r.description ??
                                   (r.isInbound
-                                      ? 'Payment request'
+                                      ? 'Request'
                                       : 'Sent request'),
                               trailing: Text(
                                 r.formattedAmount,
@@ -382,7 +382,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Search transactions, users, pools',
+            'Search payments, people, pools',
             style: TextStyle(
               fontFamily: 'Geist',
               fontSize: 14,

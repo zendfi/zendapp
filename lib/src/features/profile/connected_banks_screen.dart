@@ -48,7 +48,7 @@ class ConnectedBanksScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Bank accounts you use for withdrawals will appear here automatically.',
+                        'Banks you cash out to appear here.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Geist',

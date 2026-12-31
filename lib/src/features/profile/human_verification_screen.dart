@@ -125,7 +125,7 @@ class _HumanVerificationScreenState extends State<HumanVerificationScreen> {
 
   String _reasonCopy(String? reason) => switch (reason) {
     'name_changed' => 'You changed your name.',
-    'handle_changed' => 'You changed your @handle.',
+    'handle_changed' => 'You changed your @name.',
     'photo_changed' => 'You changed your photo.',
     'bio_changed' => 'You changed your bio.',
     'moderation' => 'Your badge was removed after a report.',
@@ -263,7 +263,7 @@ class _HumanVerificationScreenState extends State<HumanVerificationScreen> {
                 ],
                 const SizedBox(height: 28),
                 Text(
-                  'A check mark means a real person controls this account. It doesn\'t show your name or any ID details. If you change your name, @handle, photo or bio, the check mark is hidden until you check again.',
+                  'A check mark means a real person controls this account. It doesn\'t show your name or any ID details. If you change your name, @name, photo or bio, the check mark is hidden until you check again.',
                   textAlign: TextAlign.center,
                   style: s(12, c: zt.textSecondary),
                 ),

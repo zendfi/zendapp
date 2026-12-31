@@ -118,7 +118,7 @@ class _DropDisambiguateStageState extends State<DropDisambiguateStage> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${candidates.length} nearby Zend users detected. Tap the right one.',
+                '${candidates.length} people nearby. Tap the right one.',
                 style: TextStyle(
                   fontFamily: 'Geist',
                   fontSize: 13,

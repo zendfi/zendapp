@@ -89,7 +89,7 @@ class _ExportBackupScreenState extends State<ExportBackupScreen> {
       if (!mounted) return;
       setState(() => _stage = _ExportBackupStage.warning);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Export failed. Please try again.')),
+        const SnackBar(content: Text('Export failed. Try again.')),
       );
     }
   }
@@ -267,7 +267,7 @@ class _WarningStage extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Anyone with this file and your PIN can access your wallet.',
+                  'Anyone with this file and your PIN can use your Zend and the money in it.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Geist',

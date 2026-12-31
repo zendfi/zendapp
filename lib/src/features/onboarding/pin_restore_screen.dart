@@ -143,7 +143,7 @@ class _PinRestoreScreenState extends State<PinRestoreScreen>
           if (!mounted) return;
           setState(() {
             _loading = false;
-            _errorMessage = 'Something went wrong. Please try again.';
+            _errorMessage = 'Something went wrong. Try again.';
             _digits = '';
           });
         }
@@ -158,7 +158,7 @@ class _PinRestoreScreenState extends State<PinRestoreScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _digits = '';
       });
     }
@@ -194,7 +194,7 @@ class _PinRestoreScreenState extends State<PinRestoreScreen>
               ),
               const SizedBox(height: 8),
               const Text(
-                'Enter your transfer PIN to restore your wallet',
+                'Enter your PIN to get your Zend back',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Geist',

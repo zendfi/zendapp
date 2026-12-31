@@ -85,7 +85,7 @@ class _SavingsDepositSheetState extends State<SavingsDepositSheet> {
       return;
     }
     if (!_hasSufficientBalance) {
-      setState(() => _amountError = 'Insufficient balance');
+      setState(() => _amountError = 'Not enough in your balance');
       return;
     }
     _proceedFromAmount();
@@ -533,7 +533,7 @@ class _SuccessStage extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'Money saved! 🎉',
+              'Money saved',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w700,

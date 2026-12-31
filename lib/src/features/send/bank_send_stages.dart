@@ -745,7 +745,7 @@ class _ConfirmationStage extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '$amountStr USDC',
+                    amountStr,
                     style: ZendTextStyles.tabularNumeric.copyWith(
                       fontSize: 13,
                       color: zt.textSecondary,
@@ -796,7 +796,7 @@ class _ConfirmationStage extends StatelessWidget {
                   ),
                 ],
                 Divider(height: 20, color: zt.border),
-                _DetailRow(label: 'You send', value: '$amountStr USDC', zt: zt),
+                _DetailRow(label: 'You send', value: amountStr, zt: zt),
                 if (fiatAmount != null &&
                     fiatAmount! > 0 &&
                     rail == _BankSendRail.ngn) ...[
@@ -1210,7 +1210,7 @@ class _SuccessStageState extends State<_SuccessStage>
             ),
             const SizedBox(height: 20),
             Text(
-              'On its way!',
+              'On its way.',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w600,
@@ -1416,7 +1416,7 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _errorMessage = 'Could not add account. Please check the details.';
+        _errorMessage = 'Couldn’t add account. Check the details.';
       });
     }
   }

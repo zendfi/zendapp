@@ -1968,7 +1968,7 @@ class ZendAppModel extends ChangeNotifier {
             : originSymbol;
 
         return ZendTransaction(
-          name: 'Crypto Deposit',
+          name: 'Money added',
           note: note,
           amount: amtStr,
           time: _formatTimestamp(createdAt),
@@ -2139,7 +2139,7 @@ class ZendAppModel extends ChangeNotifier {
       0,
       ZendTransaction(
         name: handleLabel(recipientZendtag),
-        note: note ?? 'Sent from ZendApp',
+        note: note ?? 'Sent from Zend',
         amount: '-${formatMoney(amount)}',
         time: 'Just now',
         avatarLabel: recipientDisplayName.isNotEmpty

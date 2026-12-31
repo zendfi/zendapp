@@ -100,7 +100,7 @@ class _RecoveryPhraseScreenState extends State<RecoveryPhraseScreen> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Failed to derive recovery phrase. Please try again.'),
+          content: Text('Couldn’t derive recovery phrase. Try again.'),
         ),
       );
     }
@@ -290,7 +290,7 @@ class _ConfirmStage extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Zend! staff will never ask for it. Anyone with this phrase controls your wallet.',
+                  'Zend staff will never ask for it. Anyone with this phrase controls your money.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Geist',
@@ -316,7 +316,7 @@ class _ConfirmStage extends StatelessWidget {
                   ),
                   Expanded(
                     child: Text(
-                      'I understand this phrase gives full access to my wallet',
+                      'I understand this phrase gives full access to my money',
                       style: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 14,
@@ -391,7 +391,7 @@ class _DisplayStage extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Never share this phrase. Zend! staff will never ask for it.',
+                    'Never share this phrase. Zend staff will never ask for it.',
                     style: const TextStyle(
                       fontFamily: 'Geist',
                       fontSize: 12,

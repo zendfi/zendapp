@@ -37,7 +37,7 @@ class ZiroSignInException implements Exception {
   String toString() => 'ZiroSignInException: $message';
 }
 
-const kZiroSignInFailed = "Couldn't sign you in. Please try again.";
+const kZiroSignInFailed = "Couldn't sign you in. Try again.";
 const kZiroSignInNotReady = 'Almost ready. Tap again in a second.';
 
 /// What the Ziro merchant app needs from sign-in. An interface so screens can be tested without

@@ -211,12 +211,11 @@ class _BlockedByBalance extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Heading('Withdraw your money first', zt: zt),
+          _Heading('Cash out your money first', zt: zt),
           const SizedBox(height: 12),
           _Body(
-            'Deleting your account permanently destroys the key to your '
-            'wallet. If you delete while money is still in it, that money '
-            'cannot be recovered by anyone — including us.',
+            'Deleting your account is permanent. Money still in your '
+            'balance can’t be recovered by anyone, including us.',
             zt: zt,
           ),
           const SizedBox(height: 24),
@@ -231,7 +230,7 @@ class _BlockedByBalance extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${holding.railLabel} wallet',
+                      holding.balanceLabel,
                       style: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 15,
@@ -255,7 +254,7 @@ class _BlockedByBalance extends StatelessWidget {
           ],
           const SizedBox(height: 14),
           _PrimaryButton(
-            label: 'Withdraw',
+            label: 'Cash out',
             onTap: () async {
               await showWithdrawSheet(context);
               // Re-check rather than assume: the sheet can be dismissed
@@ -270,7 +269,7 @@ class _BlockedByBalance extends StatelessWidget {
               onPressed: () => onWithdrawn(),
               style: TextButton.styleFrom(foregroundColor: zt.textSecondary),
               child: const Text(
-                'I’ve withdrawn — check again',
+                'I’ve cashed out. Check again',
                 style: TextStyle(fontFamily: 'Geist', fontSize: 15),
               ),
             ),
@@ -303,17 +302,17 @@ class _BlockedByPending extends StatelessWidget {
           const SizedBox(height: 12),
           _Body(
             count == 1
-                ? 'One transfer you sent hasn’t been claimed yet. If it '
-                      'expires after your account is gone, the refund would '
-                      'have nowhere to go.'
-                : '$count transfers you sent haven’t been claimed yet. If they '
-                      'expire after your account is gone, the refunds would '
-                      'have nowhere to go.',
+                ? 'Money you sent hasn’t been collected yet. If it '
+                      'expires after your account is gone, it would have '
+                      'nowhere to go back to.'
+                : '$count payments you sent haven’t been collected yet. If they '
+                      'expire after your account is gone, the money would '
+                      'have nowhere to go back to.',
             zt: zt,
           ),
           const SizedBox(height: 12),
           _Body(
-            'Wait for them to be claimed or to expire, then come back.',
+            'Wait for the money to be collected or to expire, then come back.',
             zt: zt,
           ),
           const SizedBox(height: 24),
@@ -359,11 +358,11 @@ class _ReadyToDelete extends StatelessWidget {
           _Section(
             title: 'What gets deleted',
             lines: const [
-              'Your profile, handle and photo',
+              'Your profile, @name and photo',
               'Your messages and conversations',
               'Who you’re connected to',
-              'Your saved banks and payment requests',
-              'Your wallet keys and sign-in details',
+              'Your saved banks and requests',
+              'Your sign-in details',
             ],
             zt: zt,
           ),
@@ -388,9 +387,8 @@ class _ReadyToDelete extends StatelessWidget {
           _Section(
             title: 'What nobody can delete',
             lines: const [
-              'Payments already settled on the Sui blockchain stay public and '
-                  'permanent. That is how the blockchain works — we cannot '
-                  'remove them, and neither can anyone else.',
+              'Payments you’ve already made stay public and permanent. '
+                  'Nobody can remove them, including us.',
             ],
             zt: zt,
           ),

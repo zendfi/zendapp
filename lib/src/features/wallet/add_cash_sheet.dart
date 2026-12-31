@@ -14,6 +14,7 @@ import '../../design/zend_tokens.dart';
 import '../../models/add_cash_models.dart';
 import '../../models/api_exceptions.dart';
 import '../profile/paj_kyc_screen.dart';
+import '../providers/provider_sheet.dart';
 import '../../design/zend_modal.dart';
 
 /// Add Cash — funding a Zend balance from outside Zend.
@@ -174,6 +175,12 @@ class _AddCashSheetState extends State<AddCashSheet> {
 
   // ── Naira ───────────────────────────────────────────────────────────────
 
+  Future<void> _startBankTransfer() async {
+    if (await ensureProvider(context, 'NGN') && mounted) {
+      _goTo(_Stage.ngnAmount);
+    }
+  }
+
   Future<void> _prepareNgn() async {
     final amount = _amountUsd;
     if (amount < _minUsd || amount > _maxUsd || _preparing) return;
@@ -233,7 +240,7 @@ class _AddCashSheetState extends State<AddCashSheet> {
   }
 
   String get _title => switch (_stage) {
-    _Stage.method => 'Add cash',
+    _Stage.method => 'Add money',
     _Stage.cryptoChain => 'Choose a network',
     _Stage.cryptoAddress => _selectedChain?.displayName ?? 'Deposit',
     _Stage.ngnAmount => 'How much?',
@@ -378,7 +385,7 @@ class _AddCashSheetState extends State<AddCashSheet> {
           icon: PhosphorIconsRegular.bank,
           title: 'Bank transfer',
           subtitle: 'Transfer naira from your bank app',
-          onTap: () => _goTo(_Stage.ngnAmount),
+          onTap: _startBankTransfer,
         ),
         // Other fiat currencies run on Bridge, which is built out for the
         // platform but has no per-user funding route yet — virtual accounts

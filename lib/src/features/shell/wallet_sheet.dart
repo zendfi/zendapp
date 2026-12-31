@@ -232,7 +232,7 @@ class _WalletSheetState extends State<WalletSheet> {
                     // naira bank transfer. Distinct from Receive below, which
                     // is being paid *by someone else*.
                     _WalletRow(
-                      label: 'Add cash',
+                      label: 'Add money',
                       onTap: () {
                         Navigator.of(context).pop();
                         unawaited(showAddCashSheet(context));
@@ -258,7 +258,7 @@ class _WalletSheetState extends State<WalletSheet> {
                       },
                     ),
                     _WalletRow(
-                      label: 'Withdraw',
+                      label: 'Cash out',
                       onTap: () => _openWithdraw(context, model.balance),
                     ),
 

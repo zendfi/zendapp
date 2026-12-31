@@ -1,11 +1,11 @@
 {
-    "name": "Zend",
+    "name": "Zend · Your people, any place",
     "short_name": "Zend",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F2F1ED",
     "theme_color": "#F2F1ED",
-    "description": "The internet's social money network.",
+    "description": "Chat, play and send money with your people, near or far.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

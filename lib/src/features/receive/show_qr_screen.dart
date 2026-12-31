@@ -151,7 +151,7 @@ class _ShowQrScreenState extends State<ShowQrScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Could not generate QR. Check your connection.';
+        _errorMessage = 'Couldn’t generate QR. Check your connection.';
         _state = _ShowQrState.error;
       });
     }
@@ -463,7 +463,7 @@ class _ReceivedViewState extends State<_ReceivedView>
             ),
             const SizedBox(height: 24),
             const Text(
-              'Received!',
+              'Received.',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w700,

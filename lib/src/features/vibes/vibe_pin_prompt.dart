@@ -149,7 +149,7 @@ class _VibePinSheetState extends State<_VibePinSheet>
       if (!mounted) return;
       setState(() {
         _pinDigits = '';
-        _pinError = 'Something went wrong. Please try again.';
+        _pinError = 'Something went wrong. Try again.';
       });
     }
   }

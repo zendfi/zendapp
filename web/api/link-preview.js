@@ -75,7 +75,7 @@ async function previewFor(kind, id) {
     const amount = v.amount_label || 'money';
     const who = name || 'Someone';
     const closed = {
-      claimed: 'This money has already been received.',
+      claimed: 'This money has already been collected.',
       returned: `${who} took this back.`,
       expired: 'This link has expired.',
     }[v.status];

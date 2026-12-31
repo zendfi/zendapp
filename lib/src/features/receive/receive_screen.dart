@@ -17,8 +17,8 @@ class ReceiveScreen extends StatelessWidget {
 
   Future<void> _shareLink() async {
     await Share.share(
-      'Pay me with Zend! App 💸\n$_paymentLink',
-      subject: 'My Zend! payment link',
+      'Pay me on Zend\n$_paymentLink',
+      subject: 'Pay me on Zend',
     );
   }
 
@@ -85,7 +85,7 @@ class ReceiveScreen extends StatelessWidget {
                         const SizedBox(height: 12),
 
                         OutlineActionButton(
-                          label: 'Create payment request',
+                          label: 'Create ask link',
                           onPressed: () => Navigator.of(context).pop(true),
                         ),
                         const SizedBox(height: 22),

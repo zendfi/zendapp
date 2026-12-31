@@ -43,7 +43,7 @@ class _BridgeKycScreenState extends State<BridgeKycScreen> {
       _applyStatus(data);
     } catch (e) {
       setState(() {
-        _error = 'Failed to load verification status';
+        _error = 'Couldn’t load verification status';
         _loading = false;
       });
     }
@@ -64,7 +64,7 @@ class _BridgeKycScreenState extends State<BridgeKycScreen> {
       }
     } catch (e) {
       setState(() {
-        _error = 'Failed to start verification. Please try again.';
+        _error = 'Couldn’t start verification. Try again.';
         _starting = false;
       });
     }
@@ -90,7 +90,7 @@ class _BridgeKycScreenState extends State<BridgeKycScreen> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open verification link')),
+          const SnackBar(content: Text('Couldn’t open verification link')),
         );
       }
     }

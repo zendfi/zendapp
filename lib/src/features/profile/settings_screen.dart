@@ -14,6 +14,7 @@ import '../../models/handle_label.dart';
 import '../../navigation/zend_routes.dart';
 import '../developer/developer_apps_screen.dart';
 import '../links/my_links_screen.dart';
+import '../providers/providers_screen.dart';
 import '../send/offline_pay_screen.dart';
 import '../ziro/customer/zendid_card.dart';
 import 'bridge_kyc_screen.dart';
@@ -93,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
                         ZendSettingsTile(
                           icon: PhosphorIconsRegular.identificationBadge,
                           label: 'Raise your limits',
-                          subtitle: 'Verify your identity to send and withdraw more',
+                          subtitle: 'Verify your identity to send and cash out more',
                           onTap: () => pushZendSlide(context, const BridgeKycScreen()),
                         ),
                       ],
@@ -109,9 +110,15 @@ class SettingsScreen extends StatelessWidget {
                           onTap: () => showCurrencyPickerSheet(context),
                         ),
                         ZendSettingsTile(
+                          icon: PhosphorIconsRegular.arrowsLeftRight,
+                          label: 'Providers',
+                          subtitle: 'Who handles your bank transfers',
+                          onTap: () => pushZendSlide(context, const ProvidersScreen()),
+                        ),
+                        ZendSettingsTile(
                           icon: PhosphorIconsRegular.bank,
                           label: 'Connected banks',
-                          subtitle: 'Where your withdrawals go',
+                          subtitle: 'Where your cash outs go',
                           onTap: () => pushZendSlide(context, const ConnectedBanksScreen()),
                         ),
                         ZendSettingsTile(
@@ -358,8 +365,8 @@ class _DropDiscoverabilityTile extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 17),
                     child: Text(
                       isOn
-                          ? 'Broadcasting a secure Bluetooth signal. Nearby Zend users can send you money via Drop automatically.'
-                          : 'Let nearby Zend users send you money via Drop — no sharing your zendtag needed.',
+                          ? 'Broadcasting a secure Bluetooth signal. People nearby can send you money via Drop automatically.'
+                          : 'Let people nearby send you money via Drop — no need to share your @name.',
                       style: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 12,

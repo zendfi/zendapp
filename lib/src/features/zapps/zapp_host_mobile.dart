@@ -164,12 +164,12 @@ class ZAppWebPill extends StatelessWidget {
     required this.name,
     required this.iconUrl,
     required this.onMenu,
-    required this.onClose,
+    this.onClose,
   });
   final String name;
   final String? iconUrl;
   final VoidCallback onMenu;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   // A Positioned child, always. A plain zero-size child in a Stack makes the whole Stack zero
   // size when its other children are Positioned.fill, and the app disappears: a blank screen.

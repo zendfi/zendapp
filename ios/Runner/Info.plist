@@ -7,7 +7,7 @@
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>
-		<string>Zend! App</string>
+		<string>Zend</string>
 		<key>CFBundleExecutable</key>
 		<string>$(EXECUTABLE_NAME)</string>
 		<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 		<key>CFBundleInfoDictionaryVersion</key>
 		<string>6.0</string>
 		<key>CFBundleName</key>
-		<string>Zend! App</string>
+		<string>Zend</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>
@@ -67,15 +67,15 @@
 			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
 		<key>NSFaceIDUsageDescription</key>
-		<string>Zend! uses Face ID to unlock your wallet securely without typing your PIN</string>
+		<string>Zend uses Face ID to unlock your Zend without typing your PIN</string>
 		<key>NSCameraUsageDescription</key>
-		<string>Zend! uses your camera to scan QR codes for payments and, if you use palm pay, to read your palm.</string>
+		<string>Zend uses your camera to scan QR codes for payments and, if you use palm pay, to read your palm.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
-		<string>Zend! saves QR codes to your photo library</string>
+		<string>Zend saves QR codes to your photo library</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>Zend! uses your microphone to record voice notes in pool chats</string>
+		<string>Zend uses your microphone to record voice notes in chats</string>
 		<key>NFCReaderUsageDescription</key>
-		<string>Zend! writes your payment link to NFC tags so customers can tap to pay</string>
+		<string>Zend writes your link to NFC tags so people can tap to pay you</string>
 		<key>NSBluetoothAlwaysUsageDescription</key>
 		<string>Zend uses Bluetooth to discover nearby Zend users so you can send and receive money instantly via Drop.</string>
 		<key>NSBluetoothPeripheralUsageDescription</key>

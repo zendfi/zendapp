@@ -255,10 +255,12 @@ class _ZAppScreenState extends State<_ZAppScreen> {
           await _svc.disconnect(app.slug);
           _close();
         },
-        onClose: () {
-          Navigator.pop(c);
-          _close();
-        },
+        onClose: runningInZendFrame()
+            ? null
+            : () {
+                Navigator.pop(c);
+                _close();
+              },
       ),
     );
   }
@@ -363,7 +365,8 @@ class _ZAppScreenState extends State<_ZAppScreen> {
                   name: app.name,
                   iconUrl: app.iconUrl,
                   onMenu: _menu,
-                  onClose: _close,
+                  // At a ZApp's own address the app is the page: no way "back to Zend" in the pill.
+                  onClose: runningInZendFrame() ? null : () => _close(),
                 ),
               ],
             )
@@ -453,7 +456,7 @@ class _ZAppScreenState extends State<_ZAppScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${app.name} will see your name, username and photo.',
+            '${app.name} will see your name, @name and photo.',
             textAlign: TextAlign.center,
             style: s(14, c: fgSoft),
           ),
@@ -488,9 +491,9 @@ class _ZAppScreenState extends State<_ZAppScreen> {
             ),
           if (app.permissions.contains('post_card') && _allowPosting)
             SwitchListTile(
-              title: Text('Share results with your friends', style: s(15)),
+              title: Text('Share results with your people', style: s(15)),
               subtitle: Text(
-                'Friends you chat with can see what it posts to your feed',
+                'People you chat with can see what it posts to your feed',
                 style: s(12, c: fgSoft),
               ),
               value: _shareWithFriends,
@@ -759,12 +762,14 @@ class _AppMenu extends StatelessWidget {
     required this.app,
     required this.onReport,
     required this.onDisconnect,
-    required this.onClose,
+    this.onClose,
   });
   final ZAppDescriptor app;
   final VoidCallback onReport;
   final VoidCallback onDisconnect;
-  final VoidCallback onClose;
+
+  /// Null at a ZApp's own address, where there is no Zend to close back to.
+  final VoidCallback? onClose;
   @override
   Widget build(BuildContext context) {
     final zt = ZendTheme.of(context);
@@ -798,11 +803,12 @@ class _AppMenu extends StatelessWidget {
             title: const Text('Disconnect'),
             onTap: onDisconnect,
           ),
-          ListTile(
-            leading: const Icon(PhosphorIconsRegular.x),
-            title: const Text('Close'),
-            onTap: onClose,
-          ),
+          if (onClose != null)
+            ListTile(
+              leading: const Icon(PhosphorIconsRegular.x),
+              title: const Text('Close'),
+              onTap: onClose,
+            ),
         ],
       ),
     );

@@ -4,6 +4,7 @@ import '../../design/zend_note.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/zend_state.dart';
 import '../../design/zend_primitives.dart';
@@ -452,7 +453,7 @@ class _ShareCard extends StatelessWidget {
                   const ZendMark(size: 22),
                   const SizedBox(width: 8),
                   Text(
-                    'Zend!',
+                    'Zend',
                     style: ZendTextStyles.body.copyWith(
                       color: fg,
                       fontWeight: FontWeight.w700,
@@ -514,9 +515,28 @@ class _BankSendReceiptSheet extends StatefulWidget {
 class _BankSendReceiptSheetState extends State<_BankSendReceiptSheet> {
   final _cardKey = GlobalKey();
   bool _sharing = false;
+  bool _askingHelp = false;
+  String? _helpError;
 
   ZendTransaction get tx => widget.tx;
   Map<String, dynamic> get order => widget.order;
+
+  Future<void> _askForHelp() async {
+    if (_askingHelp) return;
+    setState(() {
+      _askingHelp = true;
+      _helpError = null;
+    });
+    try {
+      await ZendScope.read(
+        context,
+      ).walletService.apiClient.requestOrderHelp(order['id'] as String);
+      order['help_requested'] = true;
+    } catch (_) {
+      _helpError = "Couldn't send that. Try again.";
+    }
+    if (mounted) setState(() => _askingHelp = false);
+  }
 
   /// Human-readable rail label.
   /// NGN → NIBSS, intl rails → ACH / Faster Payments / SEPA
@@ -720,6 +740,11 @@ class _BankSendReceiptSheetState extends State<_BankSendReceiptSheet> {
                                 mono: true,
                               ),
                             ],
+                            if (order['provider_name'] != null)
+                              _DetailRow(
+                                label: 'Provider',
+                                value: order['provider_name'] as String,
+                              ),
                             // Rail
                             _DetailRow(label: 'Rail', value: railLabel),
                             // Currency
@@ -743,6 +768,53 @@ class _BankSendReceiptSheetState extends State<_BankSendReceiptSheet> {
                           ],
                         ),
                       ),
+
+                      // ── Help ──
+                      if (status != 'pending_payment') ...[
+                        const SizedBox(height: 20),
+                        if (order['help_requested'] == true)
+                          Text(
+                            'Zend is checking this',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Geist',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: zt.textPrimary,
+                            ),
+                          )
+                        else
+                          OutlineActionButton(
+                            label: _askingHelp ? 'Sending…' : 'Get help',
+                            onPressed: _askForHelp,
+                          ),
+                        if (_helpError != null)
+                          Text(
+                            _helpError!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Geist',
+                              fontSize: 13,
+                              color: ZendColors.destructive,
+                            ),
+                          ),
+                        if (order['provider_support_email'] != null)
+                          TextButton(
+                            onPressed: () => launchUrl(
+                              Uri.parse(
+                                'mailto:${order['provider_support_email']}',
+                              ),
+                            ),
+                            child: Text(
+                              '${order['provider_name']} support',
+                              style: TextStyle(
+                                fontFamily: 'Geist',
+                                fontSize: 13,
+                                color: zt.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
 
                       const SizedBox(height: 28),
                       Row(
@@ -956,7 +1028,7 @@ class _BankShareCard extends StatelessWidget {
                   const ZendMark(size: 22),
                   const SizedBox(width: 8),
                   Text(
-                    'Zend!',
+                    'Zend',
                     style: ZendTextStyles.body.copyWith(
                       color: fg,
                       fontWeight: FontWeight.w700,

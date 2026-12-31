@@ -1319,7 +1319,7 @@ class DmPaymentRequestBubble extends StatelessWidget {
                         ),
                         const SizedBox(width: 3),
                         Text(
-                          isMe ? 'you requested' : 'payment request',
+                          isMe ? 'you requested' : 'request',
                           style: ZendTextStyles.tabularNumeric.copyWith(
                             fontSize: 10,
                             color: labelColor,

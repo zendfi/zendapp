@@ -30,6 +30,7 @@ import '../wallet/add_cash_sheet.dart' show showAddCashSheet;
 import 'my_links_screen.dart' show zlinkServiceOf;
 
 import '../profile/paj_kyc_screen.dart';
+import '../providers/provider_sheet.dart';
 
 part 'ask_pay_sheet.dart';
 

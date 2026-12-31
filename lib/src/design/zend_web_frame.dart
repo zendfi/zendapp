@@ -242,7 +242,7 @@ class _SignedOutPage extends StatelessWidget {
                 TextButton(
                   onPressed: () => launchUrl(Uri.parse('https://usezend.app')),
                   child: Text(
-                    'Get the Zend! app for your phone',
+                    'Get the Zend app for your phone',
                     style: TextStyle(
                       fontFamily: 'Geist',
                       fontSize: 13,
@@ -603,7 +603,7 @@ class _Wordmark extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 12),
       child: Text(
-        'Zend!',
+        'Zend',
         style: TextStyle(
           fontFamily: 'Geist',
           fontSize: 26,

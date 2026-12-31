@@ -956,7 +956,7 @@ class RailUnavailableException implements Exception {
       'Your account isn’t switched on for transfers yet. '
           'Hang tight — we’re rolling this out gradually.',
     'RAIL_NOT_SUPPORTED' =>
-      'Transfers are temporarily unavailable. Please try again later.',
+      'Sending isn’t available right now. Try again later.',
     _ =>
       'We couldn’t reach the transfer service. '
           'Check your connection and try again.',

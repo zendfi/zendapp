@@ -162,7 +162,7 @@ class SuiZkLoginProof {
 /// Thrown when a zkLogin session can no longer be used and the user must
 /// re-authenticate. Callers should restart the sign-in flow rather than retry.
 class SuiZkLoginSessionExpired implements Exception {
-  const SuiZkLoginSessionExpired([this.message = 'zkLogin session expired']);
+  const SuiZkLoginSessionExpired([this.message = 'Your session expired']);
   final String message;
 
   @override

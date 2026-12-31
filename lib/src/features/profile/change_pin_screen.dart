@@ -149,7 +149,7 @@ class _ChangePinScreenState extends State<ChangePinScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _digits = '';
       });
     }
@@ -178,7 +178,7 @@ class _ChangePinScreenState extends State<ChangePinScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Failed to change PIN. Please try again.';
+        _errorMessage = 'Couldn’t change PIN. Try again.';
         _digits = '';
       });
     }

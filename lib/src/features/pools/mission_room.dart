@@ -590,7 +590,7 @@ class _MissionRoomState extends State<MissionRoom> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Could not load earlier messages',
+              'Couldn’t load earlier messages',
               style: TextStyle(fontFamily: 'Geist'),
             ),
           ),
@@ -1051,7 +1051,7 @@ class _MissionRoomState extends State<MissionRoom> {
       onError: (error, stackTrace) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not play voice note')),
+            const SnackBar(content: Text('Couldn’t play voice note')),
           );
         }
       },
@@ -1066,7 +1066,7 @@ class _MissionRoomState extends State<MissionRoom> {
       player.dispose();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not play voice note')),
+          const SnackBar(content: Text('Couldn’t play voice note')),
         );
       }
     }
@@ -1217,7 +1217,7 @@ class _MissionRoomState extends State<MissionRoom> {
                   ),
                   color: ZendColors.destructive.withValues(alpha: 0.1),
                   child: Text(
-                    'Could not connect. Tap to retry.',
+                    'Couldn’t connect. Tap to retry.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Geist',
@@ -1262,7 +1262,7 @@ class _MissionRoomState extends State<MissionRoom> {
               : _messages.isEmpty
               ? Center(
                   child: Text(
-                    'No messages yet. Say something! 👋',
+                    'No messages yet. Say something.',
                     style: TextStyle(
                       fontFamily: 'Geist',
                       fontSize: 14,

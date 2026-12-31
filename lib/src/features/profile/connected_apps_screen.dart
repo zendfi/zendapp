@@ -9,7 +9,7 @@ import '../zapps/zapp_confirm_sheet.dart';
 import '../zapps/zapp_sheet.dart';
 
 const _scopeLabels = {
-  'profile': 'Name, username and photo',
+  'profile': 'Name, @name and photo',
   'email': 'Your email',
   'wallet_address': 'Can send money straight to you',
   'contacts': 'People you choose to share',
@@ -282,7 +282,7 @@ class _ConnectedAppsScreenState extends State<ConnectedAppsScreen> {
                                     contentPadding: EdgeInsets.zero,
                                     dense: true,
                                     title: Text(
-                                      'Share results with friends',
+                                      'Share results with your people',
                                       style: s(14),
                                     ),
                                     value: a['share_with_friends'] == true,

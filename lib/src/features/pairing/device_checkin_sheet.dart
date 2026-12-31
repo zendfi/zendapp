@@ -107,7 +107,7 @@ class _CheckinSheetState extends State<_CheckinSheet> {
               ],
               const SizedBox(height: 18),
               Text(
-                "It gets a code for you, so it can tell when you're back. Not your number, @handle or balance. Nothing is paid.",
+                "It gets a code for you, so it can tell when you're back. Not your number, @name or balance. Nothing is paid.",
                 style: s(13, c: zt.textSecondary),
               ),
               const SizedBox(height: 12),

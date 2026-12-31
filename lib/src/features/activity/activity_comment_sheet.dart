@@ -316,7 +316,7 @@ class _ActivityCommentSheetState extends State<_ActivityCommentSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Could not post comment — try again',
+              'Couldn’t post your comment. Try again.',
               style: TextStyle(fontFamily: 'Geist'),
             ),
           ),

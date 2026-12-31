@@ -208,7 +208,7 @@ class _UsernameScreenState extends State<UsernameScreen> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            "This is how people find you on Zend!",
+                            "This is how people find you on Zend.",
                             style: TextStyle(
                               fontFamily: 'Geist',
                               fontSize: 13,

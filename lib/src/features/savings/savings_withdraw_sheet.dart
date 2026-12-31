@@ -732,7 +732,7 @@ class _ConfirmStage extends StatelessWidget {
           const SizedBox(height: ZendSpacing.xs),
           _BreakdownRow(
             label:
-                'ZendFi fee (${(position.feeBps / 100).toStringAsFixed(0)}%)',
+                'Zend fee (${(position.feeBps / 100).toStringAsFixed(0)}%)',
             value: '−${_fmt(position.feeUsd)}',
             valueColor: zt.textSecondary,
             labelStyle: TextStyle(
@@ -944,7 +944,7 @@ class _SuccessStage extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'Cashed out! 💸',
+              'Cashed out',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w700,

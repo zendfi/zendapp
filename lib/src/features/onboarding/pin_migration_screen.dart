@@ -137,14 +137,14 @@ class _PinMigrationScreenState extends State<PinMigrationScreen>
       _shakeController.forward(from: 0);
       setState(() {
         _loading = false;
-        _errorMessage = 'Incorrect PIN. Please try again.';
+        _errorMessage = 'Incorrect PIN. Try again.';
         _digits = '';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _digits = '';
       });
     }
@@ -190,7 +190,7 @@ class _PinMigrationScreenState extends State<PinMigrationScreen>
       _shakeController.forward(from: 0);
       setState(() {
         _loading = false;
-        _errorMessage = 'Original PIN verification failed. Please restart.';
+        _errorMessage = 'Original PIN verification failed. Restart.';
         _digits = '';
         _oldPin = '';
         _newPin = '';
@@ -209,7 +209,7 @@ class _PinMigrationScreenState extends State<PinMigrationScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _digits = '';
         _newPin = '';
         _phase = _MigrationPhase.createNew;
@@ -226,7 +226,7 @@ class _PinMigrationScreenState extends State<PinMigrationScreen>
   String get _subtitle => switch (_phase) {
     _MigrationPhase.verifyOld => 'Enter your current PIN to confirm it\'s you.',
     _MigrationPhase.createNew =>
-      'Your new PIN will protect your wallet with 1,000,000 possible combinations.',
+      'Your new PIN will protect your Zend with 1,000,000 possible combinations.',
     _MigrationPhase.confirmNew => 'Enter your new PIN again to confirm.',
   };
 

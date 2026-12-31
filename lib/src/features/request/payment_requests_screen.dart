@@ -51,7 +51,7 @@ class _PaymentRequestsScreenState extends State<PaymentRequestsScreen> {
       });
     } catch (e) {
       setState(() {
-        _error = 'Failed to load payment requests';
+        _error = 'Couldn’t load your requests';
         _loading = false;
       });
     }
@@ -65,7 +65,7 @@ class _PaymentRequestsScreenState extends State<PaymentRequestsScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to cancel request')),
+          const SnackBar(content: Text('Couldn’t cancel request')),
         );
       }
     }
@@ -75,7 +75,7 @@ class _PaymentRequestsScreenState extends State<PaymentRequestsScreen> {
     Clipboard.setData(ClipboardData(text: link));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Link copied!'),
+        content: Text('Link copied'),
         duration: Duration(seconds: 2),
       ),
     );
@@ -110,7 +110,7 @@ class _PaymentRequestsScreenState extends State<PaymentRequestsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Payment requests',
+                      'Requests',
                       style: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 26,
@@ -210,7 +210,7 @@ class _PaymentRequestsScreenState extends State<PaymentRequestsScreen> {
                                   child: Center(
                                     child: Text(
                                       _activeFilter == 'all'
-                                          ? 'No payment requests yet'
+                                          ? 'No requests yet'
                                           : 'No ${_filterLabel(_activeFilter).toLowerCase()} requests',
                                       style: TextStyle(
                                         fontFamily: 'Geist',

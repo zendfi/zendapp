@@ -139,12 +139,15 @@ class ZAppWebPill extends StatefulWidget {
     required this.name,
     required this.iconUrl,
     required this.onMenu,
-    required this.onClose,
+    this.onClose,
   });
   final String name;
   final String? iconUrl;
   final VoidCallback onMenu;
-  final VoidCallback onClose;
+
+  /// Back to Zend. Null at a ZApp's own address, where the app is the page and there is nothing to
+  /// go back to: the pill then only has the menu (report, disconnect).
+  final VoidCallback? onClose;
 
   @override
   State<ZAppWebPill> createState() => _ZAppWebPillState();
@@ -224,20 +227,22 @@ class _ZAppWebPillState extends State<ZAppWebPill> {
       ..setAttribute('type', 'button')
       ..setAttribute('aria-label', 'More')
       ..textContent = '\u22EF';
-    final close = _el('button')
-      ..setAttribute('type', 'button')
-      ..setAttribute('aria-label', 'Back to Zend')
-      ..textContent = '\u2715';
-    body
-      ..append(more)
-      ..append(close);
+    final onClose = widget.onClose;
+    body.append(more);
+    if (onClose != null) {
+      final close = _el('button')
+        ..setAttribute('type', 'button')
+        ..setAttribute('aria-label', 'Back to Zend')
+        ..textContent = '\u2715';
+      body.append(close);
+      _on(close, 'click', onClose);
+    }
     _root
       ..append(handle)
       ..append(body);
 
     _on(handle, 'click', () => _open(true));
     _on(more, 'click', widget.onMenu);
-    _on(close, 'click', widget.onClose);
     _on(_root, 'mouseenter', () {
       _timer?.cancel();
       _open(false);

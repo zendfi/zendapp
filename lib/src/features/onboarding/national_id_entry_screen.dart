@@ -69,7 +69,7 @@ class _NationalIdEntryScreenState extends State<NationalIdEntryScreen> {
   Future<void> _submit() async {
     final rawId = _controller.text.trim().replaceAll(RegExp(r'\s'), '');
     if (rawId.isEmpty) {
-      setState(() => _error = 'Please enter your ID number');
+      setState(() => _error = 'Enter your ID number');
       return;
     }
 
@@ -99,19 +99,20 @@ class _NationalIdEntryScreenState extends State<NationalIdEntryScreen> {
     } on RecoverySetupRequiresUnlockException {
       setState(
         () => _error =
-            'App must be unlocked to set up recovery. Please restart and try again.',
+            'Unlock Zend to set up recovery. Restart the app and try again.',
       );
     } on CloudBackupException catch (e) {
+      debugPrint('Recovery backup failed: ${e.message}');
       final isSignInFailed =
           e.message.toLowerCase().contains('sign_in_failed') ||
           e.message.toLowerCase().contains('api_not_available');
       setState(
         () => _error = isSignInFailed
-            ? 'Could not sign in to Google Drive.\n\nTo enable recovery backup, your app\'s SHA-1 fingerprint must be registered in Google Cloud Console. Contact support to enable this feature.'
-            : 'Cloud storage error: ${e.message}. Please try again.',
+            ? 'Couldn’t sign in to Google Drive. Recovery backup isn’t available right now. Contact support.'
+            : 'Couldn’t reach your cloud backup. Try again.',
       );
     } catch (e) {
-      setState(() => _error = 'Something went wrong. Please try again.');
+      setState(() => _error = 'Something went wrong. Try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -157,7 +158,7 @@ class _NationalIdEntryScreenState extends State<NationalIdEntryScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'This number is combined with your wallet salt to create a recovery key — it never leaves your device.',
+                'This number protects your recovery backup. It never leaves your device.',
                 style: TextStyle(
                   fontFamily: 'Geist',
                   fontSize: 14,

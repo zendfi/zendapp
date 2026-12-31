@@ -181,7 +181,7 @@ class _PublicFeedScreenState extends State<PublicFeedScreen> {
                           color: zt.textPrimary,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Filter by @handle or note…',
+                          hintText: 'Filter by @name or note…',
                           hintStyle: TextStyle(
                             fontFamily: 'Geist',
                             fontSize: 14,

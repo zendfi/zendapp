@@ -221,7 +221,7 @@ class _NewChatSheetState extends State<NewChatSheet> {
                       color: zt.textPrimary,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Search username or email',
+                      hintText: 'Search @name or email',
                       hintStyle: TextStyle(
                         fontFamily: 'Geist',
                         fontSize: 14,

@@ -539,7 +539,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: OutlineActionButton(
-                                        label: 'Withdraw',
+                                        label: 'Cash out',
                                         onPressed: widget.onOpenWithdraw,
                                       ),
                                     ),

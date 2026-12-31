@@ -128,7 +128,7 @@ class _OtpScreenState extends State<OtpScreen> {
 
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Code resent!'),
+          content: Text('Code sent again.'),
           duration: Duration(seconds: 2),
         ),
       );
@@ -136,7 +136,7 @@ class _OtpScreenState extends State<OtpScreen> {
       if (!mounted) return;
       setState(() => _resending = false);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Failed to resend. Please try again.')),
+        const SnackBar(content: Text('Couldn’t resend. Try again.')),
       );
     }
   }
@@ -168,7 +168,7 @@ class _OtpScreenState extends State<OtpScreen> {
         );
         navigator.push(zendRoute(page: const NameScreen()));
       } else {
-        model.startLoading('Signing in...');
+        model.startLoading('Signing in…');
         try {
           final authResponse = await model.authService.signIn();
           model.stopLoading();
@@ -203,7 +203,7 @@ class _OtpScreenState extends State<OtpScreen> {
           model.stopLoading();
           if (!mounted) return;
           messenger.showSnackBar(
-            const SnackBar(content: Text('Sign in failed. Please try again.')),
+            const SnackBar(content: Text('Sign in failed. Try again.')),
           );
         }
       }
@@ -223,7 +223,7 @@ class _OtpScreenState extends State<OtpScreen> {
     } catch (e) {
       model.stopLoading();
       if (!mounted) return;
-      setState(() => _errorText = 'Something went wrong. Please try again.');
+      setState(() => _errorText = 'Something went wrong. Try again.');
     }
   }
 

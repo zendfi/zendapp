@@ -34,6 +34,8 @@ class ApiException extends ZendException {
     'LINKS_PILOT_ONLY',
     'PAJ_KYC_REQUIRED',
     'KYC_UNAVAILABLE',
+    'PROVIDER_NOT_ACTIVE',
+    'PROVIDER_UNAVAILABLE',
     'ZLINKS_DISABLED',
     'MEMO_TOO_LONG',
     'OWN_LINK',
@@ -74,7 +76,7 @@ class NetworkException extends ZendException {
 
 class RequestTimeoutException extends ZendException {
   @override
-  String get userMessage => 'Request timed out. Please try again.';
+  String get userMessage => 'That took too long. Try again.';
 
   @override
   String toString() => 'RequestTimeoutException: $userMessage';
@@ -82,7 +84,7 @@ class RequestTimeoutException extends ZendException {
 
 class PinDecryptionException extends ZendException {
   @override
-  String get userMessage => 'Incorrect PIN. Please try again.';
+  String get userMessage => 'Incorrect PIN. Try again.';
 
   @override
   String toString() => 'PinDecryptionException: $userMessage';

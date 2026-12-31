@@ -29,9 +29,6 @@ import '../../models/handle_label.dart';
 import '../../design/zend_gif.dart';
 import '../../design/zend_drawn.dart';
 
-/// Formats a balance for the restrained header gateway — plain dollars,
-/// 2dp only when needed.
-String _formatBalance(double balance) => formatBalance(balance);
 
 /// Feed — ZEND BETA spec §5-7, §21-24: a single flat, reverse-chronological
 /// timeline mixing the viewer's own private Activities with the
@@ -370,30 +367,11 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ── Header — no "Activities" heading. At rest: a fully-formed
-            // search bar (same styling as Chats' search pill). Once the
-            // feed scrolls past a small threshold, it morphs into a
-            // compact search icon sitting in a pill alongside the balance —
-            // spec §5's "search should blend into the interface rather
-            // than become a dominant module" holds at both ends of that
-            // morph, just expressed differently once there's content to
-            // scroll past.
-            // Fixed-height bar: it never changes size, so scrolling can't
-            // resize the list underneath it. The compact balance only fades
-            // in once the hero (which scrolls with the feed) is gone.
+            // Fixed-height bar: it never changes size, so scrolling can't resize the list
+            // underneath it.
             _FeedTopBar(
               searchOpen: _searchOpen,
-              balanceLabel: model.balanceHidden
-                  ? '•••'
-                  : model.balanceKnown
-                  ? _formatBalance(model.displayBalance)
-                  : '—',
-              // A balance that failed to load says so by retrying when tapped, as
-              // the old hero did; otherwise the pill opens the wallet.
-              onBalanceTap:
-                  !model.balanceKnown && model.lastBalanceError != null
-                  ? () => model.fetchBalance()
-                  : widget.onOpenWallet,
+              onOpenWallet: widget.onOpenWallet,
               onToggleSearch: _toggleSearch,
             ),
             if (_searchOpen)
@@ -545,7 +523,7 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  "Couldn't refresh Activities. Try again.",
+                  "Couldn’t refresh Activity. Try again.",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Geist',
@@ -582,7 +560,7 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Send your first Zend: pick a person, an amount and an emoji or a GIF.',
+              'Say hi to someone, or find a game in Discover.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Geist',
@@ -617,20 +595,18 @@ class _FeedContentScreenState extends State<FeedContentScreen> {
   }
 }
 
-/// Fixed 52px bar: brand on the left; on the right the balance, then search. The balance is
-/// always here (there is no hero under it), and tapping it opens the wallet. Sending, requesting
-/// and scanning live on the floating Zend button.
+/// Fixed 52px bar: brand on the left; on the right the wallet, then search. The balance itself
+/// isn't shown here: the Feed is about your people, and the figure is one tap away in the wallet.
+/// Sending, requesting and scanning live on the floating Zend button.
 class _FeedTopBar extends StatelessWidget {
   const _FeedTopBar({
     required this.searchOpen,
-    required this.balanceLabel,
-    required this.onBalanceTap,
+    required this.onOpenWallet,
     required this.onToggleSearch,
   });
 
   final bool searchOpen;
-  final String balanceLabel;
-  final VoidCallback onBalanceTap;
+  final VoidCallback onOpenWallet;
   final VoidCallback onToggleSearch;
 
   @override
@@ -643,56 +619,22 @@ class _FeedTopBar extends StatelessWidget {
         child: Row(
           children: [
             Text(
-              'Zend!',
+              'Zend',
               style: ZendTextStyles.title.copyWith(
                 fontWeight: FontWeight.w700,
                 color: zt.textPrimary,
               ),
             ),
-            // The pill is as tall as its text, not the bar (an `alignment` on a Container
-            // makes it fill the Row's height). A long balance shrinks to fit instead of
-            // pushing the row into an overflow.
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Semantics(
-                  button: true,
-                  label: 'Balance, open wallet',
-                  excludeSemantics: true,
-                  child: ZendPressScale(
-                    child: GestureDetector(
-                      onTap: onBalanceTap,
-                      behavior: HitTestBehavior.opaque,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: zt.bgCard,
-                          borderRadius: BorderRadius.circular(ZendRadii.pill),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              balanceLabel,
-                              maxLines: 1,
-                              style: ZendTextStyles.body.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: zt.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            const Spacer(),
+            IconButton(
+              tooltip: 'Your balance',
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              icon: Icon(
+                PhosphorIconsRegular.wallet,
+                size: 20,
+                color: zt.textSecondary,
               ),
+              onPressed: onOpenWallet,
             ),
             IconButton(
               tooltip: searchOpen ? 'Close search' : 'Search activity',

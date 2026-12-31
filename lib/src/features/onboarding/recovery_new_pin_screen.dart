@@ -139,7 +139,7 @@ class _RecoveryNewPinScreenState extends State<RecoveryNewPinScreen>
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('PIN reset successfully! Welcome back.'),
+          content: Text('PIN changed. Welcome back.'),
           backgroundColor: ZendColors.positive,
         ),
       );
@@ -148,19 +148,19 @@ class _RecoveryNewPinScreenState extends State<RecoveryNewPinScreen>
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'PIN reset failed: ${e.userMessage}';
+        _error = 'Couldn’t reset your PIN. ${e.userMessage}';
         _loading = false;
       });
     } on RecoveryDecryptionException {
       if (!mounted) return;
       setState(() {
-        _error = 'Recovery verification failed. Please try again.';
+        _error = 'Recovery verification failed. Try again.';
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Something went wrong. Please try again.';
+        _error = 'Something went wrong. Try again.';
         _loading = false;
       });
     }
@@ -195,7 +195,7 @@ class _RecoveryNewPinScreenState extends State<RecoveryNewPinScreen>
               const SizedBox(height: 8),
               Text(
                 _phase == _PinPhase.create
-                    ? 'Choose a 6-digit PIN to protect your wallet.'
+                    ? 'Choose a 6-digit PIN to protect your Zend.'
                     : 'Enter the same PIN again to confirm.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(

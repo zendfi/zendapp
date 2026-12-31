@@ -195,7 +195,7 @@ class _DeviceUnlockScreenState extends State<DeviceUnlockScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _digits = '';
       });
     }

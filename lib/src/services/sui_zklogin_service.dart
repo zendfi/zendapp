@@ -741,7 +741,7 @@ class SuiZkLoginService {
     final accessToken = await ensureDriveAccess();
     if (accessToken == null || accessToken.isEmpty) {
       throw const SuiSaltRecoveryException(
-        'Google Drive access is required to set up wallet recovery',
+        'Allow Google Drive access to set up recovery',
       );
     }
 
@@ -862,8 +862,8 @@ class SuiZkLoginService {
       keyPair.zeroize();
       debugPrint('[SuiZkLogin] silent renewal failed: $error');
       throw const SuiZkLoginSessionExpired(
-        'Your Sui session expired and could not be renewed silently. '
-        'Please sign in again.',
+        'Your session expired. '
+        'Sign in again.',
       );
     }
   }
@@ -996,7 +996,7 @@ class SuiZkLoginService {
     if (session.isExpired) {
       _replaceSession(null);
       throw const SuiZkLoginSessionExpired(
-        'Your Sui session expired. Please sign in again.',
+        'Your session expired. Sign in again.',
       );
     }
     return session;

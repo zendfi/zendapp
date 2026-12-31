@@ -121,7 +121,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       if (!ok) {
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('App lock not enabled — could not confirm it’s you.'),
+            content: Text('App lock not enabled — couldn’t confirm it’s you.'),
           ),
         );
         return;
@@ -346,7 +346,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                             tiles: [
                               _ToggleTile(
                                 icon: PhosphorIconsRegular.fingerprint,
-                                label: 'Require unlock to open Zend!',
+                                label: 'Require unlock to open Zend',
                                 subtitle:
                                     'Hides your balance and activity behind Face ID, '
                                     'fingerprint, or your device passcode',

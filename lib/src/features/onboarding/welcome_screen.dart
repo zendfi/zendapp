@@ -171,7 +171,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = "Couldn't sign you in. Please try again.";
+        _error = "Couldn't sign you in. Try again.";
       });
       unawaited(_prepareSession());
     }
@@ -245,7 +245,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         if (!mounted) return;
         setState(() {
           _busy = false;
-          _error = "Couldn't sign you in. Please try again.";
+          _error = "Couldn't sign you in. Try again.";
         });
       }
       return;
@@ -413,7 +413,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         debugPrint('Google sign-in failed: $error');
       }
       if (!mounted) return;
-      setState(() => _error = "Couldn't sign you in. Please try again.");
+      setState(() => _error = "Couldn't sign you in. Try again.");
     } finally {
       if (mounted) setState(() => _busy = false);
       // Re-warm only after a failure, and only while still on this screen.
@@ -483,13 +483,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
-                                child: Text('Cash that works', style: title),
+                                child: Text('Your people,', style: title),
                               ),
                             ),
                             ZendRise(
                               delay: const Duration(milliseconds: 200),
                               child: ZendSwooshText(
-                                'anywhere.',
+                                'any place.',
                                 style: title.copyWith(
                                   fontWeight: FontWeight.w300,
                                 ),
@@ -500,7 +500,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             ZendRise(
                               delay: const Duration(milliseconds: 320),
                               child: Text(
-                                'Social, borderless and as easy as a text.',
+                                'Chat, play, chip in.',
                                 style: TextStyle(
                                   fontFamily: 'Geist',
                                   fontSize: 18,

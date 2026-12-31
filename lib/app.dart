@@ -791,7 +791,7 @@ class _ZendAppState extends State<ZendApp> with WidgetsBindingObserver {
       notifier: widget.model,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'Zend! App',
+        title: 'Zend',
         // On web Flutter writes this into <meta name="theme-color">, which the
         // phone paints behind the status bar. Left unset it falls back to the
         // light theme's primary (ink #0F0F0E), so a light page sat under a

@@ -23,6 +23,7 @@ import '../../models/bot_app.dart';
 import '../zapps/zapp_sheet.dart' show openZApp;
 import '../../design/zend_note.dart';
 import '../../design/zend_verified_badge.dart';
+import '../../models/api_exceptions.dart';
 
 /// Person page — ZEND BETA spec §18-20.
 ///
@@ -138,7 +139,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _identityError = 'Could not load this profile';
+          _identityError = 'Couldn’t load this profile';
           _loadingIdentity = false;
         });
       }
@@ -169,7 +170,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _edgesError = e.toString();
+          _edgesError = friendlyError(e);
           _loadingEdges = false;
         });
       }

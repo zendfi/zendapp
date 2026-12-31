@@ -53,10 +53,10 @@ class _RequestQrSheetState extends State<RequestQrSheet> {
     final boundary =
         _repaintKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
-    if (boundary == null) throw Exception('Could not find QR render object');
+    if (boundary == null) throw Exception('Couldn’t find QR render object');
     final image = await boundary.toImage(pixelRatio: 3.0);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (byteData == null) throw Exception('Failed to encode QR as PNG');
+    if (byteData == null) throw Exception('Couldn’t encode QR as PNG');
     return byteData.buffer.asUint8List();
   }
 
@@ -79,7 +79,7 @@ class _RequestQrSheetState extends State<RequestQrSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Failed to save QR'),
+            content: Text('Couldn’t save QR'),
             behavior: SnackBarBehavior.floating,
             duration: Duration(seconds: 2),
           ),

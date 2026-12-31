@@ -36,11 +36,8 @@ class DeletionHolding {
   /// is empty.
   final double awaitingDeposit;
 
-  String get railLabel => switch (rail) {
-    'sui' => 'Sui',
-    'solana' => 'Solana',
-    _ => rail,
-  };
+  /// What to call this money on screen. Solana holdings are from before the move to Sui.
+  String get balanceLabel => rail == 'solana' ? 'Older balance' : 'Your balance';
 }
 
 /// Whether deletion can proceed, and what's stopping it if not.

@@ -15,6 +15,7 @@ import '../../services/wallet_session_cache.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../design/zend_modal.dart';
 import '../../core/zend_format.dart';
+import '../providers/provider_sheet.dart';
 
 part 'bank_send_stages.dart';
 
@@ -170,6 +171,11 @@ class _BankSendSheetState extends State<BankSendSheet>
     _goTo(_BankSendStage.resolving);
 
     try {
+      if (!await ensureProvider(context, rail.currency)) {
+        if (mounted) _goTo(_BankSendStage.railSelect);
+        return;
+      }
+      if (!mounted) return;
       final model = ZendScope.of(context);
       if (!rail.isIntl) {
         final results = await Future.wait([
@@ -209,7 +215,7 @@ class _BankSendSheetState extends State<BankSendSheet>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Failed to load bank options. Please try again.';
+        _errorMessage = 'Couldn’t load bank options. Try again.';
         _stage = _BankSendStage.error;
       });
     }
@@ -227,7 +233,7 @@ class _BankSendSheetState extends State<BankSendSheet>
       setState(() {
         _errorMessage = e is ApiException
             ? e.userMessage
-            : 'Could not verify account. Check the details and try again.';
+            : 'Couldn’t verify account. Check the details and try again.';
         _stage = _BankSendStage.bankInput;
       });
     }
@@ -243,7 +249,7 @@ class _BankSendSheetState extends State<BankSendSheet>
       setState(() {
         _errorMessage = e is ApiException
             ? e.userMessage
-            : 'Failed to prepare transfer. Please try again.';
+            : 'Couldn’t prepare transfer. Try again.';
         _stage = _BankSendStage.error;
       });
     }
@@ -277,13 +283,13 @@ class _BankSendSheetState extends State<BankSendSheet>
     setState(() {
       _stage = _BankSendStage.resolving;
       _resolvingMessage = !_rail.isIntl
-          ? 'Verifying bank details...\nSit tight!'
+          ? 'Checking the bank details…'
           : 'Preparing transfer...';
     });
     try {
       if (widget.amount <= 0) {
         setState(() {
-          _errorMessage = 'Please enter an amount before sending.';
+          _errorMessage = 'Enter an amount before sending.';
           _stage = _BankSendStage.error;
         });
         return;
@@ -407,7 +413,7 @@ class _BankSendSheetState extends State<BankSendSheet>
             model.appLockService.lock();
             setState(() {
               _errorMessage =
-                  'Too many incorrect PIN attempts. Please unlock again.';
+                  'Too many incorrect PIN attempts. Unlock again.';
               _stage = _BankSendStage.error;
             });
           } else {

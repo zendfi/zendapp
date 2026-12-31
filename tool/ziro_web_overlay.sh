@@ -75,7 +75,7 @@ f.write_text(json.dumps(ziro, indent=2) + "\n")
 PY
 
 # Nothing of Zend's left in what people see.
-if grep -q "<title>Zend</title>" "$dir/index.html"; then
+if grep -Eq "<title>Zend[ <]" "$dir/index.html"; then
   echo "index.html still says Zend" >&2
   exit 1
 fi

@@ -73,7 +73,7 @@ class RecoverySetupScreen extends StatelessWidget {
               const SizedBox(height: 24),
 
               Text(
-                'Set up wallet recovery',
+                'Set up recovery',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Geist',
@@ -85,7 +85,7 @@ class RecoverySetupScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'If you ever forget your PIN, you can recover your wallet using your government ID number — completely without involving Zend.',
+                'If you ever forget your PIN, you can get your Zend back using your government ID number — completely without involving Zend.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Geist',
@@ -107,7 +107,7 @@ class RecoverySetupScreen extends StatelessWidget {
               _BulletItem(
                 icon: PhosphorIconsRegular.fingerprint,
                 text:
-                    'Your government ID number is the only key — we can\'t decrypt it for you.',
+                    'Only your government ID number can open this backup. We can’t open it for you.',
                 zt: zt,
               ),
               const SizedBox(height: 12),
@@ -125,7 +125,7 @@ class RecoverySetupScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Text(
-                    'If you skip this, a forgotten PIN means you permanently lose access to your wallet.',
+                    'If you skip this, a forgotten PIN means you permanently lose access to your Zend and the money in it.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Geist',

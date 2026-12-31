@@ -123,7 +123,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
         setState(() {
           _stage = PairingApprovalStage.error;
           _errorMessage = session.status == 'expired'
-              ? 'This pairing request has expired. Please run `zend login` again.'
+              ? 'This pairing request has expired. Run `zend login` again.'
               : 'This pairing request is no longer available.';
         });
         return;
@@ -147,7 +147,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
       setState(() {
         _stage = PairingApprovalStage.error;
         _errorMessage =
-            'Could not load pairing request. Check your connection.';
+            'Couldn’t load pairing request. Check your connection.';
       });
     }
   }
@@ -205,7 +205,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
       if (!mounted) return;
       setState(() {
         _stage = PairingApprovalStage.error;
-        _errorMessage = "Couldn't confirm it's you. Please try again.";
+        _errorMessage = "Couldn't confirm it's you. Try again.";
       });
     }
   }
@@ -255,7 +255,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
       final model = ZendScope.of(context);
       model.appLockService.lock();
       setState(() {
-        _errorMessage = 'Too many incorrect PIN attempts. Please unlock again.';
+        _errorMessage = 'Too many incorrect PIN attempts. Unlock again.';
         _stage = PairingApprovalStage.error;
       });
     } else {
@@ -306,7 +306,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
       }
       setState(() {
         _stage = PairingApprovalStage.error;
-        _errorMessage = 'Could not sign the approval. Please try again.';
+        _errorMessage = 'Couldn’t sign the approval. Try again.';
       });
       return;
     }
@@ -330,7 +330,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
       if (!mounted) return;
       setState(() {
         _stage = PairingApprovalStage.error;
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
       });
     }
   }
@@ -436,7 +436,7 @@ class _PairingApprovalSheetState extends State<PairingApprovalSheet>
               ),
               const SizedBox(height: 8),
               Text(
-                'is requesting access to create payment requests on your behalf.',
+                'is requesting access to create requests on your behalf.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Geist',

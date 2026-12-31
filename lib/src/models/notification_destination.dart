@@ -33,6 +33,7 @@ sealed class NotificationDestination {
         );
 
       case 'bank_send_confirmed':
+      case 'bank_send_failed':
         // No deep-link target — just show the activity feed
         return const NotifActivityFeed();
 

@@ -192,7 +192,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
                   color: zt.textPrimary,
                 ),
                 decoration: InputDecoration(
-                  hintText: 'Search username or email',
+                  hintText: 'Search @name or email',
                   hintStyle: TextStyle(
                     fontFamily: 'Geist',
                     fontSize: 14,
@@ -303,7 +303,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
               const ZendNameSticker(width: 150),
               const SizedBox(height: 16),
               Text(
-                'Nothing here yet. Zend someone to get things started.',
+                'Nothing here yet. Find someone by @name and say hi.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Geist',
@@ -352,7 +352,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 8, top: 4),
             child: ZendKicker(
-              hasFavorites ? 'Favorites and recent' : 'Recent',
+              hasFavorites ? 'Favourites and recent' : 'Recent',
               padding: EdgeInsets.zero,
             ),
           );
@@ -496,8 +496,8 @@ class _PersonRow extends StatelessWidget {
               if (onToggleFavorite != null)
                 IconButton(
                   tooltip: isFavorite
-                      ? 'Remove from favorites'
-                      : 'Add to favorites',
+                      ? 'Remove from favourites'
+                      : 'Add to favourites',
                   constraints: const BoxConstraints(
                     minWidth: 44,
                     minHeight: 44,

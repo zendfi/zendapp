@@ -199,7 +199,7 @@ class _CryptoSendSheetState extends State<CryptoSendSheet>
       setState(() {
         _errorMessage = e is ApiException
             ? e.userMessage
-            : 'Could not get quote. Please try again.';
+            : 'Couldn’t get quote. Try again.';
         _stage = CryptoSendStage.error;
       });
     }
@@ -298,7 +298,7 @@ class _CryptoSendSheetState extends State<CryptoSendSheet>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Transfer failed. Please try again.';
+        _errorMessage = 'Transfer failed. Try again.';
         _stage = CryptoSendStage.error;
       });
     }
@@ -322,7 +322,7 @@ class _CryptoSendSheetState extends State<CryptoSendSheet>
             model.appLockService.lock();
             setState(() {
               _errorMessage =
-                  'Too many incorrect PIN attempts. Please unlock again.';
+                  'Too many incorrect PIN attempts. Unlock again.';
               _stage = CryptoSendStage.error;
             });
           } else {
@@ -360,7 +360,7 @@ class _CryptoSendSheetState extends State<CryptoSendSheet>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Something went wrong. Please try again.';
+        _errorMessage = 'Something went wrong. Try again.';
         _stage = CryptoSendStage.error;
       });
     }
@@ -422,7 +422,7 @@ class _CryptoSendSheetState extends State<CryptoSendSheet>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Transfer failed. Please try again.';
+        _errorMessage = 'Transfer failed. Try again.';
         _stage = CryptoSendStage.error;
       });
     }
@@ -1035,7 +1035,7 @@ class _CryptoSuccessStageState extends State<_CryptoSuccessStage>
             ),
             const SizedBox(height: 20),
             Text(
-              'Sent!',
+              'Sent.',
               style: TextStyle(
                 fontFamily: 'Geist',
                 fontWeight: FontWeight.w600,
