@@ -457,49 +457,54 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: zappMode
-                        ? [
-                            if (zapp != null)
-                              ZAppEntryHero(app: zapp, brand: brand),
-                          ]
-                        : [
-                            // zend-site's hero: a firm line, then a light one with
-                            // the signal underline drawn under it.
-                            ZendRise(
-                              delay: const Duration(milliseconds: 80),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text('Your people,', style: title),
-                              ),
-                            ),
-                            ZendRise(
-                              delay: const Duration(milliseconds: 200),
-                              child: ZendSwooshText(
-                                'any place.',
-                                style: title.copyWith(
-                                  fontWeight: FontWeight.w300,
-                                ),
-                                delay: const Duration(milliseconds: 900),
-                              ),
-                            ),
-                            const SizedBox(height: 22),
-                            ZendRise(
-                              delay: const Duration(milliseconds: 320),
-                              child: Text(
-                                'Chat, play, chip in.',
-                                style: TextStyle(
-                                  fontFamily: 'Geist',
-                                  fontSize: 18,
-                                  color: zt.textSecondary,
-                                  height: 1.5,
+                  // Full width, or the column shrinks to its longest line and Center
+                  // pushes the left-aligned headline towards the middle.
+                  child: SizedBox(
+                    width: zappMode ? null : double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: zappMode
+                          ? [
+                              if (zapp != null)
+                                ZAppEntryHero(app: zapp, brand: brand),
+                            ]
+                          : [
+                              // zend-site's hero: a firm line, then a light one with
+                              // the signal underline drawn under it.
+                              ZendRise(
+                                delay: const Duration(milliseconds: 80),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text('Your people,', style: title),
                                 ),
                               ),
-                            ),
-                          ],
+                              ZendRise(
+                                delay: const Duration(milliseconds: 200),
+                                child: ZendSwooshText(
+                                  'any place.',
+                                  style: title.copyWith(
+                                    fontWeight: FontWeight.w300,
+                                  ),
+                                  delay: const Duration(milliseconds: 900),
+                                ),
+                              ),
+                              const SizedBox(height: 22),
+                              ZendRise(
+                                delay: const Duration(milliseconds: 320),
+                                child: Text(
+                                  'Chat, hang out, chip in.',
+                                  style: TextStyle(
+                                    fontFamily: 'Geist',
+                                    fontSize: 18,
+                                    color: zt.textSecondary,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ],
+                      ),
                   ),
                 ),
               ),
