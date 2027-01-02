@@ -1347,7 +1347,11 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
   final _sortCodeController = TextEditingController();
   final _fpAccountController = TextEditingController();
   final _ibanController = TextEditingController();
-
+  // US accounts: Bridge needs the holder's address.
+  final _streetController = TextEditingController();
+  final _cityController = TextEditingController();
+  final _stateController = TextEditingController();
+  final _zipController = TextEditingController();
   bool _saving = false;
   String? _errorMessage;
 
@@ -1356,7 +1360,11 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
     switch (widget.rail) {
       case _BankSendRail.ach:
         return _routingController.text.trim().length == 9 &&
-            _accountController.text.trim().length >= 4;
+            _accountController.text.trim().length >= 4 &&
+            _streetController.text.trim().length >= 4 &&
+            _cityController.text.trim().isNotEmpty &&
+            _stateController.text.trim().length == 2 &&
+            _zipController.text.trim().length >= 5;
       case _BankSendRail.fp:
         return _sortCodeController.text.trim().length >= 6 &&
             _fpAccountController.text.trim().length >= 8;
@@ -1364,6 +1372,21 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
         return _ibanController.text.trim().length >= 15;
       default:
         return false;
+    }
+  }
+
+  /// Bridge's page for the extra UK approval.
+  Future<void> _openEndorsement() async {
+    try {
+      final data = await ZendScope.read(
+        context,
+      ).walletService.apiClient.startBridgeKyc();
+      final link = data['kyc_link'] as String?;
+      if (link != null && link.isNotEmpty) {
+        await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {
+      // The message on screen already says what is needed.
     }
   }
 
@@ -1408,10 +1431,33 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
         if (_bankNameController.text.trim().isNotEmpty)
           'bank_name': _bankNameController.text.trim(),
         'account_details': accountDetails,
+        if (widget.rail == _BankSendRail.ach)
+          'address': {
+            'street_line_1': _streetController.text.trim(),
+            'city': _cityController.text.trim(),
+            'state': _stateController.text.trim().toUpperCase(),
+            'postal_code': _zipController.text.trim(),
+          },
         'is_default': false,
       });
       if (!mounted) return;
       widget.onSaved(result);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _errorMessage = switch (e.errorCode) {
+          'KYC_REQUIRED' => 'Verify with Bridge, then save again.',
+          'BRIDGE_ENDORSEMENT_REQUIRED' || 'ADDRESS_REQUIRED' ||
+          'INVALID_IBAN' => e.rawMessage,
+          _ => 'Couldn’t add account. Check the details.',
+        };
+      });
+      if (e.errorCode == 'KYC_REQUIRED') {
+        await pushZendSlide(context, const BridgeKycScreen());
+      } else if (e.errorCode == 'BRIDGE_ENDORSEMENT_REQUIRED') {
+        await _openEndorsement();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -1430,6 +1476,10 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
     _sortCodeController.dispose();
     _fpAccountController.dispose();
     _ibanController.dispose();
+    _streetController.dispose();
+    _cityController.dispose();
+    _stateController.dispose();
+    _zipController.dispose();
     super.dispose();
   }
 
@@ -1505,6 +1555,22 @@ class _AddIntlAccountStageState extends State<_AddIntlAccountStage> {
                       onChanged: (_) => setState(() {}),
                       zt: zt,
                     ),
+                    for (final field in [
+                      (_streetController, 'Holder address', 'Street', null),
+                      (_cityController, 'City', 'City', null),
+                      (_stateController, 'State', 'e.g. CA', 2),
+                      (_zipController, 'ZIP code', '5 digits', 10),
+                    ]) ...[
+                      const SizedBox(height: 12),
+                      _FormField(
+                        controller: field.$1,
+                        label: field.$2,
+                        hint: field.$3,
+                        maxLength: field.$4,
+                        onChanged: (_) => setState(() {}),
+                        zt: zt,
+                      ),
+                    ],
                   ] else if (widget.rail == _BankSendRail.fp) ...[
                     _FormField(
                       controller: _sortCodeController,

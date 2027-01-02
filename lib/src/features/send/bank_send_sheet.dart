@@ -16,6 +16,9 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../design/zend_modal.dart';
 import '../../core/zend_format.dart';
 import '../providers/provider_sheet.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../navigation/zend_routes.dart';
+import '../profile/bridge_kyc_screen.dart';
 
 part 'bank_send_stages.dart';
 
